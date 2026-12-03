@@ -20,6 +20,8 @@ import {
   appliesToLiveLayer,
   buildLayer,
   DEFAULT_LAYOUT,
+  findByName,
+  layerNames,
 } from "@/lib/ngstate"
 import {
   cameraApplied,
@@ -126,7 +128,9 @@ function ViewerSync(props: {
     // Applied per channel, and never by replacing a layer: replacing one makes
     // Neuroglancer re-resolve its data source and rebuild the coordinate space, which
     // comes back without dimensions and takes the camera with it.
+    const names = layerNames(layerTarget.channelNames)
     for (let channel = 0; channel < layers.length; channel += 1) {
+      const name = names[channel]
       const before = previous[channel]
       const after = layers[channel]
       if (JSON.stringify(before) === JSON.stringify(after)) continue
@@ -139,7 +143,7 @@ function ViewerSync(props: {
       if (before.visible !== after.visible) {
         // The layer's own flag, set the way Neuroglancer's layer bar sets it. Doing
         // this through the state would replace the layer.
-        managedLayer(props.viewer, channel)?.setVisible?.(
+        managedLayer(props.viewer, name)?.setVisible?.(
           after.visible === true
         )
       }
@@ -148,7 +152,7 @@ function ViewerSync(props: {
         before.opacity !== after.opacity &&
         typeof after.opacity === "number"
       ) {
-        const live = opacityOf(props.viewer, channel)
+        const live = opacityOf(props.viewer, name)
         if (live) live.value = after.opacity
       }
 
@@ -158,7 +162,7 @@ function ViewerSync(props: {
         // Its validator throws outside [2, 2**21 - 1] and restoreState swallows that,
         // falling back to Neuroglancer's own default of 64 -- which is why the store
         // snaps this to a known ladder before it ever gets here.
-        projectionSamplesOf(props.viewer, channel)?.restoreState(
+        projectionSamplesOf(props.viewer, name)?.restoreState(
           after.volumeRenderingDepthSamples
         )
       }
@@ -168,12 +172,12 @@ function ViewerSync(props: {
         // reaction to this trackable, so setting it is the whole toggle -- the layer
         // itself, its data source and the camera are untouched. restoreState rather than
         // `.value` because the trackable parses the mode name we already build.
-        volumeRenderingModeOf(props.viewer, channel)?.restoreState(
+        volumeRenderingModeOf(props.viewer, name)?.restoreState(
           after.volumeRendering
         )
       }
 
-      const live = shaderControlsOf(props.viewer, channel)
+      const live = shaderControlsOf(props.viewer, name)
       if (live) live.restoreState(after.shaderControls)
     }
   }, [controls, layerTarget, props.viewer])
@@ -241,7 +245,7 @@ function ViewerSync(props: {
     if (!Array.isArray(layers) || !target) return
 
     let visible: boolean[] | null = null
-    target.channelNames.forEach((name, channel) => {
+    layerNames(target.channelNames).forEach((name, channel) => {
       const layer = layers.find(
         (candidate: unknown) =>
           (candidate as { name?: unknown } | null)?.name === name
@@ -543,16 +547,18 @@ function initialLayers(
  * camera. Defensive at every step: an upgrade that moves any of this returns null, and
  * the change is simply not applied rather than applied destructively.
  *
- * Layer order matches channel order because `buildViewerState` emits them that way.
+ * Found by name, never by position: the user can reorder layers in Neuroglancer's layer
+ * bar, after which a channel's index no longer points at its layer, and the bar's change
+ * would land on another channel. Names come from `layerNames`, so they are unique.
  */
 function managedLayer(
   viewer: NeuroglancerViewerInstance,
-  channel: number
+  name: string
 ): ManagedLayer | null {
   const layers = (
     viewer as { layerManager?: { managedLayers?: ManagedLayer[] } }
   ).layerManager?.managedLayers
-  return layers?.[channel] ?? null
+  return findByName(layers, name)
 }
 
 /** The parts of one layer's state JSON, as Neuroglancer reports it, that the bar mirrors. */
@@ -564,6 +570,7 @@ interface LayerJson {
 }
 
 interface ManagedLayer {
+  name?: unknown
   setVisible?: (visible: boolean) => void
   layer?: {
     shaderControlState?: unknown
@@ -580,9 +587,9 @@ interface ManagedLayer {
  */
 function opacityOf(
   viewer: NeuroglancerViewerInstance,
-  channel: number
+  name: string
 ): { value: number } | null {
-  const opacity = managedLayer(viewer, channel)?.layer?.opacity
+  const opacity = managedLayer(viewer, name)?.layer?.opacity
   return typeof opacity?.value === "number"
     ? (opacity as { value: number })
     : null
@@ -591,9 +598,9 @@ function opacityOf(
 /** How finely the live layer's 3D projection samples the volume. */
 function projectionSamplesOf(
   viewer: NeuroglancerViewerInstance,
-  channel: number
+  name: string
 ): { restoreState: (json: unknown) => void } | null {
-  const target = managedLayer(viewer, channel)?.layer
+  const target = managedLayer(viewer, name)?.layer
     ?.volumeRenderingDepthSamplesTarget
   return typeof target?.restoreState === "function"
     ? (target as { restoreState: (json: unknown) => void })
@@ -603,9 +610,9 @@ function projectionSamplesOf(
 /** The live 3D-projection mode of one channel's layer. */
 function volumeRenderingModeOf(
   viewer: NeuroglancerViewerInstance,
-  channel: number
+  name: string
 ): { restoreState: (json: unknown) => void } | null {
-  const mode = managedLayer(viewer, channel)?.layer?.volumeRenderingMode
+  const mode = managedLayer(viewer, name)?.layer?.volumeRenderingMode
   return typeof mode?.restoreState === "function"
     ? (mode as { restoreState: (json: unknown) => void })
     : null
@@ -619,9 +626,9 @@ function volumeRenderingModeOf(
  */
 function shaderControlsOf(
   viewer: NeuroglancerViewerInstance,
-  channel: number
+  name: string
 ): { restoreState: (json: unknown) => void } | null {
-  const state = managedLayer(viewer, channel)?.layer?.shaderControlState as
+  const state = managedLayer(viewer, name)?.layer?.shaderControlState as
     { restoreState?: (json: unknown) => void } | undefined
   return typeof state?.restoreState === "function"
     ? (state as { restoreState: (json: unknown) => void })

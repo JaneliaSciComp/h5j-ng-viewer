@@ -35,7 +35,7 @@ export function ChannelStrip(props: {
 }): ReactElement {
   return (
     <div className="channel-strip" role="group" aria-label="Channels">
-      {props.channels.map((channel, index) => {
+      {props.channels.map((_channel, index) => {
         const state = chipState(index, {
           ready: props.ready,
           visible: props.visible,
@@ -64,7 +64,9 @@ export function ChannelStrip(props: {
 
         return (
           <div
-            key={channel.name}
+            // By position, not name: a file may repeat a channel name, and a channel's
+            // position in the container is what identifies it everywhere else.
+            key={index}
             className="channel-group"
             style={{ "--chip-color": props.colors[index] } as CSSProperties}
             data-state={state}
