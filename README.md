@@ -110,7 +110,8 @@ yourself is kept.
 **All controls button**: shows or hides Neuroglancer's "All controls" palette, which lists
 every layer's controls. It starts hidden, so the slice gets the full width. Opening it
 narrows the slice's panel, so the slice is refitted to the space left, and refitted again
-when the palette closes, unless you've set the zoom yourself.
+when the button closes it, unless you've set the zoom yourself. Closing the palette with
+Neuroglancer's own control updates the button but doesn't refit.
 
 **Video button**: records a video of the XY view sweeping from the first slice to the last
 and back, easing at each end, as an MP4. Clicking **Record** first opens a save dialog for
@@ -267,7 +268,7 @@ voxel size in meters. Measured on a real load, `crossSectionScale` went from 2.3
 - A Chromium-based browser (Chrome/Edge 108+). Firefox 111+ has the required APIs but
   is untested here; note that it disables service workers in Private Browsing. The app
   relies on OPFS (including from a service worker), `SharedArrayBuffer` and WebGL 2.
-- Node 22+ and pnpm. If `pnpm` isn't found, run `corepack enable` once; Corepack comes
+- Node 20.19+ or 22.12+, and pnpm. If `pnpm` isn't found, run `corepack enable` once; Corepack comes
   with Node and supplies the pnpm version named in `package.json`.
 
 ## Development
