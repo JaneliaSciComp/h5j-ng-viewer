@@ -97,6 +97,8 @@ export interface AppState {
     quota: number
     persisted: boolean
     clearing: boolean
+    /** What the last "Delete all cached data" did, for Settings to show; or null. */
+    clearMessage: string | null
     /**
      * The most converted data to keep, in gigabytes. What is enforced can be lower --
      * see `storageLimit`. A preference rather than session state, so it is seeded from
@@ -216,6 +218,7 @@ export const initialState: AppState = {
     quota: 0,
     persisted: false,
     clearing: false,
+    clearMessage: null,
     limitGb: loadStorageLimitGb(),
     keepWhenDiskLow: loadKeepWhenDiskLow(),
   },
@@ -518,14 +521,21 @@ export function reducer(state: AppState, action: Action): AppState {
       }
 
     case C.CLEAR_STARTED:
-      return { ...state, storage: { ...state.storage, clearing: true } }
+      return {
+        ...state,
+        storage: { ...state.storage, clearing: true, clearMessage: null },
+      }
 
     case C.CLEAR_FINISHED:
       return {
         ...state,
         ...clearedForNewRun,
         ui: { ...state.ui, ...uiClearedForNewRun },
-        storage: { ...state.storage, clearing: false },
+        storage: {
+          ...state.storage,
+          clearing: false,
+          clearMessage: action.message,
+        },
       }
 
     case C.CAMERA_MOVED:

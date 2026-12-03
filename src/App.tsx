@@ -4,12 +4,18 @@ import { ViewerPane } from "@/components/ViewerPane"
 import { TopBar } from "@/components/TopBar"
 import { openSource } from "@/lib/h5j"
 import {
+  clearDatasets,
+  describeClear,
   readUsableMarker,
   touchDataset,
   trimDatasets,
 } from "@/lib/datasets"
 import { formatBytes } from "@/lib/bytes"
-import { holdDataset } from "@/lib/locks"
+import {
+  datasetsInUseElsewhere,
+  holdDataset,
+  withConversionLock,
+} from "@/lib/locks"
 import { DEFAULT_LAYOUT, FOUR_PANEL_LAYOUT } from "@/lib/ngstate"
 import { pickVideoFile } from "@/lib/recorder"
 import { nativeFrame, videoFileName } from "@/lib/zsweep"
@@ -22,7 +28,6 @@ import {
 import { ingestH5J, reuseDataset, sourceKey } from "@/lib/ingest"
 import type { SourceKey } from "@/lib/ingest"
 import {
-  clearAllDatasets,
   isPersisted,
   requestPersist,
   storageEstimate,
@@ -40,6 +45,7 @@ import {
   opacityChanged,
   sliceScrubbed,
   viewRequested,
+  ingestPhase,
   noticeCleared,
   noticeShown,
   recordingCancelRequested,
@@ -274,6 +280,45 @@ export function App() {
     [dispatch]
   )
 
+  /**
+   * Show a source: reuse its converted volume if it is on disk, otherwise open and convert
+   * it. Returns the id of the dataset on screen afterwards, or null if nothing could be
+   * shown.
+   *
+   * The conversion holds a lock shared by every tab of the site, so two tabs opening the
+   * same new file don't both convert it into the same place. The second waits, showing
+   * "Converting in another tab", then finds the first one's finished volume and reuses it.
+   */
+  const loadSource = useCallback(
+    async (src: File | string, params: LaunchParams): Promise<string | null> => {
+      // Worked out once and handed to both the reuse check and the conversion, so the
+      // conversion is written exactly where the next reload will look for it.
+      const key = await sourceKey(src)
+      const reused = await tryReuse(src, params, key)
+      if (reused) return reused
+
+      return withConversionLock(
+        key.datasetId,
+        () => dispatch(ingestPhase("waiting")),
+        async (waited) => {
+          if (waited) {
+            const finished = await tryReuse(src, params, key)
+            if (finished) return finished
+          }
+          const info = await onSelectSource(src)
+          if (!info) return null
+          // SOURCE_OPENED has already built these, but the reducer's result is not
+          // readable until the next render, so derive them again rather than starting
+          // the conversion a render late.
+          const url = typeof src === "string" ? src : null
+          await onIngest(info, initialControls(info, params), key, url)
+          return mountedIdRef.current
+        }
+      )
+    },
+    [dispatch, onIngest, onSelectSource, tryReuse]
+  )
+
   // True from the moment a load starts (before the reuse check) until it has finished,
   // converting included. A ref rather than state, because the drop handler must see a
   // load that started a moment ago, before any render has happened.
@@ -319,16 +364,12 @@ export function App() {
       }
       loadInFlight.current = true
       try {
-        const key = await sourceKey(file)
-        if (await tryReuse(file, NO_PARAMS, key)) return
-        const info = await onSelectSource(file)
-        if (!info) return
-        await onIngest(info, initialControls(info, NO_PARAMS), key, null)
+        await loadSource(file, NO_PARAMS)
       } finally {
         loadInFlight.current = false
       }
     },
-    [dispatch, dropRefusal, onIngest, onSelectSource, tryReuse]
+    [dispatch, dropRefusal, loadSource]
   )
 
   // Parse the address bar once, and if it names a file, load and convert it without
@@ -338,30 +379,12 @@ export function App() {
   // otherwise open and convert the file, then trim storage either way.
   const bootstrapLoad = useCallback(
     async (params: LaunchParams) => {
-      // Worked out once and handed to both the reuse check and the conversion, so the
-      // conversion is written exactly where the next reload will look for it.
-      const key = await sourceKey(params.h5jUrl!)
-      const reused = await tryReuse(params.h5jUrl!, params, key)
-      if (reused) {
-        await trimStorage([reused])
-        return
-      }
-
-      const info = await onSelectSource(params.h5jUrl!)
-      if (!info) {
-        await trimStorage([])
-        return
-      }
-      // SOURCE_OPENED has already built these, but the reducer's result is not
-      // readable until the next render, so derive them again rather than starting the
-      // conversion a render late.
-      await onIngest(info, initialControls(info, params), key, params.h5jUrl!)
-      // After, not before: during the conversion, making room is the conversion's own
-      // job, and the new volume is mounted by now so it is spared along with anything
-      // another tab is showing.
-      await trimStorage([mountedIdRef.current])
+      const shown = await loadSource(params.h5jUrl!, params)
+      // After, not before: during a conversion, making room is the conversion's own job,
+      // and the volume on screen by now is spared, along with anything another tab shows.
+      await trimStorage([shown])
     },
-    [onIngest, onSelectSource, trimStorage, tryReuse]
+    [loadSource, trimStorage]
   )
 
   const bootstrapped = useRef(false)
@@ -439,14 +462,22 @@ export function App() {
     [dispatch]
   )
 
+  // Deletes everything except what other tabs are using: deleting a volume another tab
+  // shows turns its view black. This tab's own volume goes, which is what the user asked
+  // for, and the app returns to its empty state. Errors are reported in Settings rather
+  // than lost as an unhandled rejection.
   const onClear = useCallback(async () => {
     dispatch(clearStarted())
+    let message: string
     try {
-      await clearAllDatasets()
-    } finally {
-      dispatch(clearFinished())
-      refreshStorage()
+      const keep = await datasetsInUseElsewhere()
+      message = describeClear(await clearDatasets(keep))
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      message = `Could not delete the cached data: ${reason}`
     }
+    dispatch(clearFinished(message))
+    refreshStorage()
   }, [dispatch, refreshStorage])
 
   // Until the viewer reports, it is in the layout it was built with.
@@ -566,6 +597,8 @@ export function App() {
         error={ingest.error}
         onClearAll={onClear}
         clearing={storage.clearing}
+        clearMessage={storage.clearMessage}
+        converting={busy}
         limitGb={storage.limitGb}
         onLimitGbChange={(gb) => {
           dispatch(storageLimitChanged(gb))

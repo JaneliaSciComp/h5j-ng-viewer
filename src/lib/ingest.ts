@@ -35,7 +35,11 @@ import type { DatasetMarker } from "@/lib/datasets"
 import { applyPlan, planEviction } from "@/lib/evict"
 import { removeDataset, storageEstimate, writeJson } from "@/lib/opfs"
 import { LAYOUT_VERSION } from "@/lib/paths"
-import { datasetsInUse, holdDataset } from "@/lib/locks"
+import {
+  datasetsInUse,
+  datasetsInUseElsewhere,
+  holdDataset,
+} from "@/lib/locks"
 import { storageLimit } from "@/lib/prefs"
 import { levelIndexPath, zarrayPath, zattrsPath, zgroupPath } from "@/lib/paths"
 import { describeProbe, probeDataset } from "@/lib/verify"
@@ -353,13 +357,11 @@ async function convert(params: IngestParams, dispatch: Dispatch): Promise<void> 
     // Only when nothing became readable, though. Once a channel has landed the viewer
     // has mounted on it and is serving its chunks; deleting the tree under a live layer
     // would replace a partial success with a broken one.
+    //
+    // And never when another tab is using the same dataset: that tab may be showing it,
+    // and deleting its files would turn its view black.
     if (!ready.some(Boolean)) {
-      try {
-        await removeDataset(datasetId)
-      } catch {
-        // Reporting the original failure matters more than reporting a failure to tidy
-        // up after it.
-      }
+      await removeUnlessInUseElsewhere(datasetId)
       dispatch(ingestFailed(message))
     } else {
       const done = ready.filter(Boolean).length
@@ -407,7 +409,7 @@ export async function reuseDataset(
     // Unservable, so it is not a cache entry -- it is debris that would render black.
     // Removing it means the reconversion that follows has room, and that a second
     // attempt does not hit the same broken tree.
-    await removeDataset(marker.id).catch(() => undefined)
+    await removeUnlessInUseElsewhere(marker.id)
     return false
   }
 
@@ -437,6 +439,16 @@ export async function reuseDataset(
   dispatch(ingestDetails(describeProbe(probe)))
   dispatch(ingestDone())
   return true
+}
+
+/**
+ * Remove a dataset this tab has found broken, unless another tab is using it: deleting
+ * files another tab is showing turns its view black. Never throws -- this is tidying up
+ * after a failure, and the failure itself is what the user needs to hear about.
+ */
+async function removeUnlessInUseElsewhere(datasetId: string): Promise<void> {
+  if ((await datasetsInUseElsewhere()).includes(datasetId)) return
+  await removeDataset(datasetId).catch(() => undefined)
 }
 
 /**
