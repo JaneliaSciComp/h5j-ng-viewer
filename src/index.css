@@ -915,3 +915,13 @@ legend {
 .video-option input {
   margin: 0;
 }
+
+/* A short message about something the app declined to do; replaces the readout briefly. */
+.bar-notice {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--warn);
+}

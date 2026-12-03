@@ -317,8 +317,35 @@ export function releaseFfmpegFiles(
  */
 export const VOXEL_BITS: BitDepth = 16
 
-/** Decode one channel. Progress ratio 0..1 comes from ffmpeg. */
-export async function decodeChannel(
+/**
+ * The tail of the decode queue. Every decode waits for the one before it to settle,
+ * successfully or not.
+ */
+let decodeQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Decode one channel. Progress ratio 0..1 comes from ffmpeg.
+ *
+ * Decodes run one at a time, however many callers ask at once. They share one ffmpeg
+ * instance and its in-memory file system, and each cleans up by deleting every file that
+ * appeared there during its own decode. Two decodes overlapping would each delete the
+ * other's input and output partway through.
+ */
+export function decodeChannel(
+  file: H5JFile,
+  channelName: string,
+  bits: BitDepth,
+  onProgress?: (ratio: number) => void
+): Promise<Uint8Array | Uint16Array> {
+  const decode = decodeQueue.then(() =>
+    decodeNow(file, channelName, bits, onProgress)
+  )
+  // The queue continues past a failed decode; the failure still reaches its own caller.
+  decodeQueue = decode.catch(() => undefined)
+  return decode
+}
+
+async function decodeNow(
   file: H5JFile,
   channelName: string,
   bits: BitDepth,
@@ -330,7 +357,8 @@ export async function decodeChannel(
     : undefined
 
   // Snapshot before decoding so the cleanup below removes only what this decode
-  // created, never anything a concurrent caller may be relying on.
+  // created. Nothing else can be writing to the file system meanwhile, because
+  // `decodeChannel` runs decodes one at a time.
   const before = listFfmpegFiles(ffmpeg)
 
   try {

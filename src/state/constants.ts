@@ -77,6 +77,11 @@ const C = {
 
   SETTINGS_OPENED: "SETTINGS_OPENED",
 
+  // A short message in the bar about something the app declined to do, e.g. a file
+  // dropped while another is converting. Cleared after a few seconds.
+  NOTICE_SHOWN: "NOTICE_SHOWN",
+  NOTICE_CLEARED: "NOTICE_CLEARED",
+
   // The user's storage cap, in gigabytes.
   STORAGE_LIMIT_CHANGED: "STORAGE_LIMIT_CHANGED",
   // Whether to ask the browser to keep converted volumes even when the disk is low.

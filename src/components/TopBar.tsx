@@ -35,6 +35,8 @@ export function TopBar(props: {
   phaseDetail?: string
   warnings: string[]
   error: string | null
+  /** A short message about something the app declined to do; null for none. */
+  notice: string | null
   /** The file's name, and where it came from -- null for a dropped local file. */
   sourceName: string
   sourceUrl: string | null
@@ -94,6 +96,7 @@ export function TopBar(props: {
         channelIndex={props.convertingIndex}
         warnings={props.warnings}
         error={props.error}
+        notice={props.notice}
         onShowDetails={props.onOpenSettings}
       />
 

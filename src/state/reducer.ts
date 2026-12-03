@@ -179,6 +179,8 @@ export interface AppState {
      * from under them, and picking a channel changes nothing about the image.
      */
     pickedChannel: number | null
+    /** A short message the bar shows for a few seconds, or null. */
+    notice: string | null
   }
 }
 
@@ -232,7 +234,7 @@ export const initialState: AppState = {
     message: null,
     target: null,
   },
-  ui: { settingsOpen: false, pickedChannel: null },
+  ui: { settingsOpen: false, pickedChannel: null, notice: null },
 }
 
 /**
@@ -682,6 +684,12 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         storage: { ...state.storage, keepWhenDiskLow: action.keep },
       }
+
+    case C.NOTICE_SHOWN:
+      return { ...state, ui: { ...state.ui, notice: action.text } }
+
+    case C.NOTICE_CLEARED:
+      return { ...state, ui: { ...state.ui, notice: null } }
 
     case C.SETTINGS_OPENED:
       return { ...state, ui: { ...state.ui, settingsOpen: action.open } }

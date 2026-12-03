@@ -40,6 +40,8 @@ import {
   opacityChanged,
   sliceScrubbed,
   viewRequested,
+  noticeCleared,
+  noticeShown,
   recordingCancelRequested,
   recordingRequested,
   recordingSettingsChanged,
@@ -268,40 +270,70 @@ export function App() {
     [dispatch]
   )
 
+  // True from the moment a load starts (before the reuse check) until it has finished,
+  // converting included. A ref rather than state, because the drop handler must see a
+  // load that started a moment ago, before any render has happened.
+  const loadInFlight = useRef(false)
+
+  // Why a dropped file can't be opened right now, or null if it can.
+  const recordingBusy = recording.status !== "idle"
+  const dropRefusal = useCallback((): string | null => {
+    if (recordingBusy) {
+      return "Recording a video. Drop the file again when it finishes."
+    }
+    if (loadInFlight.current || busy) {
+      return "Still loading the current file. Drop the new one again when it finishes."
+    }
+    return null
+  }, [busy, recordingBusy])
+
+  // A notice answers one action, so it goes away by itself.
+  const notice = ui.notice
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => dispatch(noticeCleared()), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice, dispatch])
+
   // Local files arrive by being dropped on the viewer. The URL is the only other way
   // in, so this is what keeps local files loadable without spending any bar space on a
   // file input. A dropped file has no URL, so nothing is written to the address bar and
   // the session is not shareable.
+  //
+  // Refused while another file is loading or a video is recording. Two loads at once
+  // would share the one ffmpeg instance and the one set of progress state, and the app
+  // cannot cancel a conversion to make way for a new one.
   const onDrop = useCallback(
     async (event: DragEvent<HTMLElement>) => {
       event.preventDefault()
       const file = event.dataTransfer.files[0]
       if (!file) return
-      const key = await sourceKey(file)
-      if (await tryReuse(file, NO_PARAMS, key)) return
-      const info = await onSelectSource(file)
-      if (!info) return
-      await onIngest(info, initialControls(info, NO_PARAMS), key, null)
+      const refusal = dropRefusal()
+      if (refusal) {
+        dispatch(noticeShown(refusal))
+        return
+      }
+      loadInFlight.current = true
+      try {
+        const key = await sourceKey(file)
+        if (await tryReuse(file, NO_PARAMS, key)) return
+        const info = await onSelectSource(file)
+        if (!info) return
+        await onIngest(info, initialControls(info, NO_PARAMS), key, null)
+      } finally {
+        loadInFlight.current = false
+      }
     },
-    [onIngest, onSelectSource, tryReuse]
+    [dispatch, dropRefusal, onIngest, onSelectSource, tryReuse]
   )
 
   // Parse the address bar once, and if it names a file, load and convert it without
   // any interaction. This is what lets another web app launch this one with data, and
   // what makes a link reloadable.
-  const bootstrapped = useRef(false)
-  useEffect(() => {
-    if (bootstrapped.current) return
-    bootstrapped.current = true
-
-    const params = parseParams(location.search)
-    dispatch(launchParsed(params))
-    if (!params.h5jUrl) {
-      void trimStorage([])
-      return
-    }
-
-    void (async () => {
+  // The load the address bar asks for: reuse the converted volume if it is on disk,
+  // otherwise open and convert the file, then trim storage either way.
+  const bootstrapLoad = useCallback(
+    async (params: LaunchParams) => {
       // Worked out once and handed to both the reuse check and the conversion, so the
       // conversion is written exactly where the next reload will look for it.
       const key = await sourceKey(params.h5jUrl!)
@@ -324,8 +356,32 @@ export function App() {
       // job, and the new volume is mounted by now so it is spared along with anything
       // another tab is showing.
       await trimStorage([mountedIdRef.current])
+    },
+    [onIngest, onSelectSource, trimStorage, tryReuse]
+  )
+
+  const bootstrapped = useRef(false)
+  useEffect(() => {
+    if (bootstrapped.current) return
+    bootstrapped.current = true
+
+    const params = parseParams(location.search)
+    dispatch(launchParsed(params))
+    if (!params.h5jUrl) {
+      void trimStorage([])
+      return
+    }
+
+    loadInFlight.current = true
+    void (async () => {
+      try {
+        await bootstrapLoad(params)
+      } finally {
+        loadInFlight.current = false
+      }
     })()
-  }, [dispatch, onIngest, onSelectSource, trimStorage, tryReuse])
+  }, [dispatch, trimStorage, bootstrapLoad])
+
 
   // Keep the address bar in step with what is loaded, so a reload or a shared link
   // reproduces it. `replaceState` rather than `pushState`: these updates are
@@ -409,6 +465,7 @@ export function App() {
         phaseDetail={ingest.detail}
         warnings={ingest.warnings}
         error={ingest.error}
+        notice={ui.notice}
         sourceName={source.name}
         sourceUrl={source.h5jUrl}
         sourceTitle={launch.title}
@@ -471,7 +528,13 @@ export function App() {
 
       <main
         className="viewer-area"
-        onDragOver={(event) => event.preventDefault()}
+        onDragOver={(event) => {
+          // Always prevented, even when a drop will be refused: otherwise the browser
+          // handles the drop itself and navigates away to the file. The cursor shows
+          // "not allowed" instead.
+          event.preventDefault()
+          event.dataTransfer.dropEffect = dropRefusal() ? "none" : "copy"
+        }}
         onDrop={(event) => void onDrop(event)}
       >
         {dataset.viewerState && dataset.id ? (
@@ -514,6 +577,9 @@ export function App() {
     </div>
   )
 }
+
+/** How long a notice stays in the bar. */
+const NOTICE_MS = 5000
 
 /** Debounce for address-bar updates; pose changes will be continuous once wired up. */
 const URL_WRITE_DELAY_MS = 300

@@ -4,6 +4,8 @@ import { isBusy } from "@/state/selectors"
 import type { AppState } from "@/state/reducer"
 import {
   cameraApplied,
+  noticeCleared,
+  noticeShown,
   cameraMoved,
   channelPicked,
   channelReady,
@@ -516,5 +518,13 @@ describe("recording a Z-sweep video", () => {
     )
     const waiting = run([recordingRequested(null)])
     expect(reducer(waiting, recordingCancelRequested()).recording.status).toBe("idle")
+  })
+})
+
+describe("the bar's notice", () => {
+  it("shows a message and clears it", () => {
+    const shown = run([noticeShown("Still loading the current file.")])
+    expect(shown.ui.notice).toBe("Still loading the current file.")
+    expect(reducer(shown, noticeCleared()).ui.notice).toBeNull()
   })
 })
