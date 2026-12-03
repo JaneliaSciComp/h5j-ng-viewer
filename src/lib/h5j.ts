@@ -44,6 +44,12 @@ export function getFFmpeg(): Promise<FFmpegInstance> {
       await ffmpeg.load()
       return ffmpeg
     })()
+    // A failed load is forgotten, so the next decode tries again. Memoizing the failure
+    // would turn a passing problem -- the 23 MB core failing to download once -- into
+    // every later decode in the tab failing with the same stale error.
+    ffmpegPromise.catch(() => {
+      ffmpegPromise = undefined
+    })
   }
   return ffmpegPromise
 }

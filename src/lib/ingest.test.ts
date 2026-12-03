@@ -4,6 +4,7 @@ import {
   contrastRanges,
   conversionOrder,
   describeGeometry,
+  ingestH5J,
   makeDatasetId,
   sourceKey,
 } from "@/lib/ingest"
@@ -171,5 +172,46 @@ describe("sourceKey", () => {
     )
     const key = await sourceKey(URL)
     expect(key.datasetId).toBe(makeDatasetId("stack.h5j", URL))
+  })
+})
+
+describe("ingestH5J", () => {
+  it("reports a file with no channels instead of doing nothing", async () => {
+    const actions: Array<{ type: string; message?: string }> = []
+    await ingestH5J(
+      {
+        file: { filename: "f", attrs: {}, get: () => undefined },
+        info: { channels: [], nominalSize: { x: 1, y: 1, z: 1 }, attrs: {} },
+        sourceName: "empty.h5j",
+        datasetId: "empty-0",
+        controls: {
+          visible: [],
+          colors: [],
+          opacity: [],
+          contrast: [],
+          volumeRendering: false,
+          projectionSamples: 64,
+        },
+        origin: "http://localhost",
+        sourceUrl: null,
+        storageLimitGb: 20,
+        mountedDatasetId: null,
+        launch: {
+          h5jUrl: null,
+          channels: null,
+          colors: null,
+          position: null,
+          zoom: null,
+          title: null,
+        },
+      },
+      (action) => actions.push(action as { type: string; message?: string })
+    )
+    expect(actions).toEqual([
+      {
+        type: "INGEST_FAILED",
+        message: "The file declares no channels, so there is nothing to show.",
+      },
+    ])
   })
 })

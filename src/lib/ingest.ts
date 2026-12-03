@@ -132,7 +132,12 @@ async function convert(params: IngestParams, dispatch: Dispatch): Promise<void> 
   const { file, info, sourceName, controls, origin, launch } = params
   const { sourceUrl, mountedDatasetId, storageLimitGb } = params
   const names = info.channels.map((channel) => channel.name)
-  if (names.length === 0) return
+  if (names.length === 0) {
+    // Said rather than silent: returning quietly left the bar idle, with nothing to say
+    // why the file never appeared.
+    dispatch(ingestFailed("The file declares no channels, so there is nothing to show."))
+    return
+  }
 
   const { datasetId } = params
   const datasetName = sourceName || datasetId
@@ -300,8 +305,9 @@ async function convert(params: IngestParams, dispatch: Dispatch): Promise<void> 
 
     // Last, after every chunk: the marker's presence is what says this dataset can be
     // viewed, so writing it earlier would make a run that died halfway look finished.
-    // A failure to write it is not a failure of the conversion -- it only means this
-    // dataset looks like debris to eviction and goes early.
+    // A failure to write it is not a failure of the conversion: the volume is on screen
+    // and works. But without the marker the next load cannot reuse it and converts the
+    // file again, and the startup trim treats it as debris -- so the user is told why.
     await markComplete({
       datasetId,
       name: datasetName,
@@ -310,7 +316,15 @@ async function convert(params: IngestParams, dispatch: Dispatch): Promise<void> 
       info,
       dims,
       stats,
-    }).catch(() => undefined)
+    }).catch((err: unknown) => {
+      const reason = err instanceof Error ? err.message : String(err)
+      dispatch(
+        ingestWarnings([
+          `This volume could not be marked complete (${reason}), so it will be ` +
+            `converted again the next time it is opened.`,
+        ])
+      )
+    })
 
     dispatch(ingestDone())
   } catch (exc) {
@@ -491,7 +505,7 @@ function bytesWrittenFrom(message: string): number | undefined {
  * volume the user has and then fail anyway -- costing them everything and buying
  * nothing. Better to refuse while their data is intact and let them choose.
  */
-async function makeRoom(opts: {
+export async function makeRoom(opts: {
   needed: number
   keep: string[]
   storageLimitGb: number
@@ -534,7 +548,8 @@ async function makeRoom(opts: {
     `app also never uses more than half of the browser's quota, and the quota shrinks ` +
     `as the disk fills, so freeing space on the machine raises that ceiling too.`
 
-  if (!applyPlan(plan).length) {
+  const doomed = applyPlan(plan)
+  if (!doomed.length) {
     return (
       `This file needs about ${formatBytes(opts.needed)} of browser storage but only ` +
       `${formatBytes(free)} is free, and clearing older volumes would recover just ` +
@@ -542,7 +557,6 @@ async function makeRoom(opts: {
     )
   }
 
-  const doomed = applyPlan(plan)
   const volumes = `${doomed.length} volume${doomed.length === 1 ? "" : "s"}`
   opts.dispatch(
     ingestPhase("evicting", `${volumes}, ${formatBytes(plan.reclaimed)}`)
@@ -565,8 +579,11 @@ async function makeRoom(opts: {
 
   // Re-measured rather than assumed: a removal that silently failed, or a quota that
   // moved while we worked, both show up here rather than as a write failure partway in.
+  // Measured against the same limit as the plan, not the whole quota: against the quota
+  // almost anything passes, and the conversion would then overshoot the user's cap.
   const after = await storageEstimate().catch(() => ({ usage, quota }))
-  const freeNow = Math.max(0, after.quota - after.usage)
+  const limitNow = storageLimit(after.quota, opts.storageLimitGb).bytes
+  const freeNow = Math.max(0, limitNow - after.usage)
   if (opts.needed > freeNow) {
     return (
       `This file needs about ${formatBytes(opts.needed)} of browser storage and only ` +
