@@ -83,6 +83,8 @@ export type Action =
   | { type: typeof C.RECORDING_CANCEL_REQUESTED }
   | { type: typeof C.RECORDING_FINISHED; message: string | null }
   | { type: typeof C.SETTINGS_OPENED; open: boolean }
+  | { type: typeof C.NOTICE_SHOWN; text: string }
+  | { type: typeof C.NOTICE_CLEARED }
   | { type: typeof C.STORAGE_LIMIT_CHANGED; limitGb: number }
   | { type: typeof C.KEEP_WHEN_DISK_LOW_CHANGED; keep: boolean }
 
@@ -307,6 +309,14 @@ export const recordingFinished = (message: string | null): Action => ({
   type: C.RECORDING_FINISHED,
   message,
 })
+
+/** Show a short message in the bar; it is cleared after a few seconds. */
+export const noticeShown = (text: string): Action => ({
+  type: C.NOTICE_SHOWN,
+  text,
+})
+
+export const noticeCleared = (): Action => ({ type: C.NOTICE_CLEARED })
 
 export const settingsOpened = (open: boolean): Action => ({
   type: C.SETTINGS_OPENED,

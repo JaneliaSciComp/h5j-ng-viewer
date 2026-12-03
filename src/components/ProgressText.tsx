@@ -40,6 +40,8 @@ export function ProgressText(props: {
   channelIndex: number | null
   warnings: string[]
   error: string | null
+  /** A short message about something the app declined to do, shown for a few seconds. */
+  notice: string | null
   /** Opens the place where the full text lives. */
   onShowDetails: () => void
 }): ReactElement | null {
@@ -58,6 +60,16 @@ export function ProgressText(props: {
       >
         ⚠ {props.error}
       </button>
+    )
+  }
+
+  // Ahead of the progress readout: it answers the user's last action, and only lasts a
+  // few seconds.
+  if (props.notice) {
+    return (
+      <span className="bar-notice" role="status">
+        {props.notice}
+      </span>
     )
   }
 
