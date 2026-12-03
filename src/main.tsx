@@ -73,8 +73,11 @@ async function registerServiceWorker(): Promise<void> {
   await navigator.serviceWorker.register("/sw.js", { scope: "/" })
   await navigator.serviceWorker.ready
   if (!navigator.serviceWorker.controller) {
-    // The very first visit loads uncontrolled. One reload is the standard remedy and
-    // is cheap here because nothing has been ingested yet.
+      // Registering installs /sw.js, whose activate handler calls `self.clients.claim()`,
+      // but `serviceWorker.ready` may return before that has happened, so
+      // `serviceWorker.controller` may not yet be set. The standard fix is to reload the
+      // page once, which is cheap because nothing has been ingested yet. It also handles
+      // Shift+Reload, which bypasses the service worker on purpose.
     location.reload()
   }
 }

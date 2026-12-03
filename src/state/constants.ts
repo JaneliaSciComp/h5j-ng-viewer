@@ -60,6 +60,12 @@ const C = {
   // The scale at which a freshly loaded view fits its pane. Recorded so the URL writer can
   // tell an untouched default from a zoom the user chose, and only persist the latter.
   VIEW_FITTED: "VIEW_FITTED",
+  // Neuroglancer's layout and whether the "All controls" palette is showing, as the
+  // viewer reports them, plus a change the bar asked for, queued for the viewer wire to
+  // apply and then acknowledged -- the same one-way pattern as the Z slice.
+  VIEW_REPORTED: "VIEW_REPORTED",
+  VIEW_REQUESTED: "VIEW_REQUESTED",
+  VIEW_APPLIED: "VIEW_APPLIED",
 
   SETTINGS_OPENED: "SETTINGS_OPENED",
 

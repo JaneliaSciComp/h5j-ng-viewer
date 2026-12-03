@@ -100,6 +100,16 @@ palette otherwise; `col` overrides either.
 the same as the mouse wheel over the XY view. Only depth changes; the in-plane position
 and the zoom stay where they are.
 
+**Layout button**: the viewer opens on a single XY slice that fills the whole window.
+This button switches to Neuroglancer's four panels (XY, XZ, YZ and 3D) and back. If the
+zoom is still the fitted one, the slice is refitted to its new panel; a zoom you've set
+yourself is kept.
+
+**All controls button**: shows or hides Neuroglancer's "All controls" palette, which lists
+every layer's controls. It starts hidden, so the slice gets the full width. Opening it
+narrows the slice's panel, so the slice is refitted to the space left, and refitted again
+when the palette closes, unless you've set the zoom yourself.
+
 **Memory**: how much of the storage limit is in use, with a hatched segment for what the
 conversion in flight still needs. Hover for the figures.
 
@@ -134,9 +144,10 @@ Every control applies immediately and there is nothing to confirm. Changes are s
 they reach the live Neuroglancer layer through its own accessors, so adjusting a color
 or hiding a channel never moves the camera.
 
-The bar and Neuroglancer stay in step in both directions. Neuroglancer opens with its
-**All controls** tool palette showing, and a channel's color, visibility or opacity
-changed there (or in its layer panel) is reflected in the bar straight away.
+The bar and Neuroglancer stay in step in both directions. A channel's color, visibility
+or opacity changed in the All controls palette or Neuroglancer's layer panel is
+reflected in the bar straight away, and so is a layout change or closing the palette
+with Neuroglancer's own controls.
 
 ### One array per channel, one layer per channel
 

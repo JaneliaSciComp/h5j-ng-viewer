@@ -8,7 +8,10 @@ import {
   channelPicked,
   channelReady,
   sliceScrubbed,
+  viewApplied,
   viewFitted,
+  viewReported,
+  viewRequested,
   ingestDetails,
   launchParsed,
   ingestDone,
@@ -422,5 +425,36 @@ describe("the evicting phase", () => {
   it("takes a fraction, so progress is visible per volume removed", () => {
     const state = run([ingestPhase("evicting"), ingestProgress(2 / 3)])
     expect(state.ingest.fraction).toBeCloseTo(2 / 3)
+  })
+})
+
+describe("the viewer's layout and palette", () => {
+  it("records what the viewer reports", () => {
+    const state = run([viewReported("4panel", true)])
+    expect(state.view.layout).toBe("4panel")
+    expect(state.view.toolsOpen).toBe(true)
+  })
+
+  it("returns the same state for an unchanged report", () => {
+    // Reports arrive on every snapshot, i.e. every mouse move. Returning the same object
+    // is what stops each of them from re-rendering the bar.
+    const before = run([viewReported("xy", false)])
+    expect(reducer(before, viewReported("xy", false))).toBe(before)
+  })
+
+  it("queues a request from the bar and clears it once applied", () => {
+    const queued = run([viewRequested({ kind: "tools", open: true })])
+    expect(queued.view.request).toEqual({ kind: "tools", open: true })
+    expect(reducer(queued, viewApplied()).view.request).toBeNull()
+  })
+
+  it("keeps a queued request across a report from the viewer", () => {
+    // Only VIEW_APPLIED clears a request, so a snapshot arriving before the wire applies
+    // it cannot swallow the user's click.
+    const state = run([
+      viewRequested({ kind: "layout", layout: "4panel" }),
+      viewReported("xy", false),
+    ])
+    expect(state.view.request).toEqual({ kind: "layout", layout: "4panel" })
   })
 })

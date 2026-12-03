@@ -1,6 +1,7 @@
 import type { ReactElement } from "react"
 import { ChannelStrip } from "@/components/ChannelStrip"
 import { SliceSlider } from "@/components/SliceSlider"
+import { ViewControls } from "@/components/ViewControls"
 import { ProgressText } from "@/components/ProgressText"
 import { MemoryBar } from "@/components/MemoryBar"
 import { SourceName } from "@/components/SourceName"
@@ -13,7 +14,8 @@ import type { ChannelInfo } from "@/types"
  *
  * Left to right: the file's name (which shrinks first, since it only labels the rest); a
  * readout for whole-file phases and any error or warning; one control group per channel --
- * label, eye, swatch, opacity; a Z-slice slider; and, hard right, storage and the gear.
+ * label, eye, swatch, opacity; a Z-slice slider; buttons for Neuroglancer's layout and its
+ * "All controls" palette; and, hard right, storage and the gear.
  *
  * There is no "channel being edited" any more: every channel carries its own controls, so
  * the eye and swatch always sit under the channel they act on.
@@ -41,6 +43,14 @@ export function TopBar(props: {
   /** Depth of the volume in voxels, or null before dims are known. */
   sliceDepth: number | null
   onScrub: (z: number) => void
+  /** True while one XY slice fills the viewer. */
+  singlePanel: boolean
+  /** Whether Neuroglancer's "All controls" palette is showing. */
+  toolsOpen: boolean
+  /** Whether a viewer is mounted for the layout and palette buttons to act on. */
+  viewerReady: boolean
+  onToggleLayout: () => void
+  onToggleTools: () => void
   usage: number
   quota: number
   /** Projected size of the conversion in flight, or null when nothing is pending. */
@@ -93,6 +103,16 @@ export function TopBar(props: {
           z={props.sliceZ}
           depth={props.sliceDepth}
           onScrub={props.onScrub}
+        />
+      ) : null}
+
+      {hasData ? (
+        <ViewControls
+          singlePanel={props.singlePanel}
+          toolsOpen={props.toolsOpen}
+          enabled={props.viewerReady}
+          onToggleLayout={props.onToggleLayout}
+          onToggleTools={props.onToggleTools}
         />
       ) : null}
 

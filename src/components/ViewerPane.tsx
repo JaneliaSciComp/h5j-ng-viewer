@@ -6,17 +6,25 @@ import {
 } from "@janelia/react-neuroglancer"
 import type { NeuroglancerViewerInstance } from "@janelia/react-neuroglancer"
 import { parseHex, rgbToHex } from "@/lib/color"
-import { appliesToLiveLayer, buildLayer } from "@/lib/ngstate"
+import {
+  ALL_CONTROLS_DEFAULTS,
+  ALL_CONTROLS_PALETTE,
+  appliesToLiveLayer,
+  buildLayer,
+  DEFAULT_LAYOUT,
+} from "@/lib/ngstate"
 import {
   cameraApplied,
   cameraMoved,
   colorChanged,
   opacityChanged,
+  viewApplied,
   viewFitted,
+  viewReported,
   visibilityChanged,
 } from "@/state/actions"
 import { useAppState, useDispatch } from "@/state/context"
-import { layerDataset } from "@/state/selectors"
+import { layerDataset, zoomToPersist } from "@/state/selectors"
 
 /**
  * Neuroglancer, and the wires that connect it to the store.
@@ -160,6 +168,18 @@ function ViewerSync(props: {
   }, [controls, layerTarget, props.viewer])
 
   useEffect(() => {
+    // The layout and the "All controls" palette, so the bar's buttons show what is really
+    // on screen, including changes made with Neuroglancer's own controls. A custom layout
+    // is an object rather than a name, and reads as null.
+    const raw = snapshot.raw ?? {}
+    const palette = allControlsPalette(raw)
+    dispatch(
+      viewReported(
+        typeof raw.layout === "string" ? raw.layout : null,
+        palette !== null && palette.visible !== false
+      )
+    )
+
     const position = snapshot.position
     // `snapshot.zoom` is unusable: the hook reads `navigationState.zoomFactor`, which
     // Neuroglancer's state JSON does not have, and `false ?? …` does not fall through
@@ -178,9 +198,15 @@ function ViewerSync(props: {
 
   // The current controls and dataset, for the read-back below. Held in a ref so that
   // effect can depend on the snapshot alone (see there for why).
-  const latest = useRef({ controls, layerTarget })
+  const now = {
+    controls,
+    layerTarget,
+    raw: snapshot.raw,
+    camera: state.camera,
+  }
+  const latest = useRef(now)
   useEffect(() => {
-    latest.current = { controls, layerTarget }
+    latest.current = now
   })
 
   // Color, visibility and opacity changed in Neuroglancer's own panels (the "All controls"
@@ -279,6 +305,72 @@ function ViewerSync(props: {
     }
   }, [pendingPosition, props.viewer, dispatch])
 
+  // A layout or palette change from the bar's buttons. Applied with the same partial
+  // restore as the camera, so only the keys given change. Driven by `view.request`, which
+  // only the bar sets, so the viewer's own reports can never trigger it.
+  const { request } = state.view
+  useEffect(() => {
+    if (!request) return
+    const { raw } = latest.current
+    // Measured before the change, so the refit below can tell when the panels have
+    // actually been laid out again.
+    const before = renderedPanelSize()
+    try {
+      if (request.kind === "layout") {
+        props.viewer.state.restoreState({ layout: request.layout })
+      } else {
+        // Sent with the palette's current settings and only `visible` flipped. Anything
+        // left out would be reset to Neuroglancer's defaults, moving a palette the user
+        // had rearranged back to where it started.
+        const current = allControlsPalette(raw ?? {}) ?? ALL_CONTROLS_DEFAULTS
+        props.viewer.state.restoreState({
+          toolPalettes: {
+            [ALL_CONTROLS_PALETTE]: { ...current, visible: request.open },
+          },
+        })
+      }
+    } finally {
+      // Cleared whether or not it took, so a rejected change cannot be retried forever.
+      dispatch(viewApplied())
+    }
+
+    // Both changes resize the slice's panel: a new layout gives it a different share of
+    // the viewer, and the palette takes width from the right or gives it back. Neuroglancer
+    // lays the panels out again a frame or more later, so wait until the panel's size has
+    // changed, then fit the slice to it. Not done inside the effect's lifetime: clearing
+    // the request above re-runs this effect, and its cleanup would cancel the wait.
+    const size = dataset.dims?.size
+    if (!size) return
+    const viewer = props.viewer
+    let frames = 0
+    const refit = () => {
+      const panel = renderedPanelSize()
+      const settled =
+        panel !== null &&
+        (before === null ||
+          panel.width !== before.width ||
+          panel.height !== before.height)
+      if (!settled && ++frames < REFIT_MAX_FRAMES) {
+        requestAnimationFrame(refit)
+        return
+      }
+      // A zoom the user chose is theirs to keep; only the fitted default follows the
+      // panel. Read now rather than at the click, in case they zoomed meanwhile.
+      const { camera } = latest.current
+      if (zoomToPersist(camera.zoom, camera.defaultZoom) !== null) return
+      if (!panel) return
+      const scale = fitToPane(size, panel.width, panel.height)
+      if (scale === null) return
+      try {
+        viewer.state.restoreState({ crossSectionScale: scale })
+        dispatch(viewFitted(scale))
+      } catch {
+        // As on load: the slice is merely at a less ideal zoom.
+      }
+    }
+    requestAnimationFrame(refit)
+  }, [request, dataset.dims, props.viewer, dispatch])
+
   // On load, open the XY cross-section fitted to its pane rather than at a fixed guess, so
   // the slice fills the panel devoted to it. Done here, not in `buildViewerState`, because
   // only the mounted DOM knows the pane's pixel size; through the same partial restore as
@@ -291,7 +383,8 @@ function ViewerSync(props: {
       fittedFor.current = dataset.id
       return
     }
-    const scale = fitCrossSectionScale(dataset.dims.size)
+    // Every dataset mounts a fresh viewer, which opens in the default layout.
+    const scale = fitCrossSectionScale(dataset.dims.size, DEFAULT_LAYOUT)
     if (scale === null) return // pane not measurable yet; retried on the next render
     fittedFor.current = dataset.id
     try {
@@ -310,23 +403,78 @@ function ViewerSync(props: {
 
 /**
  * The `crossSectionScale` -- voxels per pixel -- at which the whole in-plane slice just
- * fits the XY pane. The default layout is 4panel, so that pane is about half the viewer
- * area each way; a small margin keeps the slice clear of the panel borders rather than
- * clipped by them. Null when the pane cannot be measured yet, so the caller retries.
+ * fits the XY pane in the given layout. A small margin keeps the slice clear of the panel
+ * borders rather than clipped by them. Null when the pane cannot be measured yet, so the
+ * caller retries.
+ *
+ * An estimate from the viewer's area, for the fit on load, when Neuroglancer may not have
+ * drawn its panels yet. Later refits measure the drawn panel instead (`renderedPanelSize`).
  */
 const PANE_FIT_MARGIN = 0.96
 
-function fitCrossSectionScale(size: { x: number; y: number }): number | null {
+/** How many frames a refit waits for Neuroglancer to lay its panels out again. */
+const REFIT_MAX_FRAMES = 30
+
+/**
+ * The share of the viewer's width and height the XY pane gets in each layout. Anything
+ * not listed is treated as a single panel.
+ */
+const XY_PANE_SHARE: Record<string, [number, number]> = {
+  "4panel": [0.5, 0.5],
+  "4panel-alt": [0.5, 0.5],
+  "xy-3d": [0.5, 1],
+}
+
+function fitCrossSectionScale(
+  size: { x: number; y: number },
+  layout: string
+): number | null {
   // The viewer area, or the window if it has not been laid out yet -- so a zero measurement
   // does not leave the fit permanently unrun, since the effect will not retry on its own.
   const rect = document.querySelector(".viewer-area")?.getBoundingClientRect()
   const areaWidth = rect && rect.width > 0 ? rect.width : window.innerWidth
   const areaHeight = rect && rect.height > 0 ? rect.height : window.innerHeight
-  const paneWidth = (areaWidth / 2) * PANE_FIT_MARGIN
-  const paneHeight = (areaHeight / 2) * PANE_FIT_MARGIN
+  const [widthShare, heightShare] = XY_PANE_SHARE[layout] ?? [1, 1]
+  return fitToPane(size, areaWidth * widthShare, areaHeight * heightShare)
+}
+
+/** The scale at which the XY slice fits a pane of this many CSS pixels. */
+function fitToPane(
+  size: { x: number; y: number },
+  width: number,
+  height: number
+): number | null {
+  const paneWidth = width * PANE_FIT_MARGIN
+  const paneHeight = height * PANE_FIT_MARGIN
   if (paneWidth <= 0 || paneHeight <= 0) return null
   const scale = Math.max(size.x / paneWidth, size.y / paneHeight)
   return Number.isFinite(scale) && scale > 0 ? scale : null
+}
+
+/**
+ * The size of the first panel Neuroglancer has drawn, or null if none is drawn yet. In
+ * the single-slice layout that is the XY panel; in the multi-panel layouts every panel is
+ * the same size, so the first one stands for the XY panel as well.
+ */
+function renderedPanelSize(): { width: number; height: number } | null {
+  const panel = document.querySelector(
+    ".viewer-area .neuroglancer-rendered-data-panel"
+  )
+  const rect = panel?.getBoundingClientRect()
+  return rect && rect.width > 0 && rect.height > 0
+    ? { width: rect.width, height: rect.height }
+    : null
+}
+
+/** The "All controls" palette's settings in a viewer state, or null if it has none. */
+function allControlsPalette(
+  raw: Record<string, unknown>
+): Record<string, unknown> | null {
+  const palettes = raw.toolPalettes as Record<string, unknown> | undefined
+  const palette = palettes?.[ALL_CONTROLS_PALETTE]
+  return palette && typeof palette === "object"
+    ? (palette as Record<string, unknown>)
+    : null
 }
 
 /** The layers inside a viewer state JSON string, or null if there is no reading it. */

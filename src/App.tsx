@@ -10,6 +10,7 @@ import {
 } from "@/lib/datasets"
 import { formatBytes } from "@/lib/bytes"
 import { holdDataset } from "@/lib/locks"
+import { DEFAULT_LAYOUT, FOUR_PANEL_LAYOUT } from "@/lib/ngstate"
 import {
   EXPIRY_MS,
   saveKeepWhenDiskLow,
@@ -36,6 +37,7 @@ import {
   colorChanged,
   opacityChanged,
   sliceScrubbed,
+  viewRequested,
   launchParsed,
   clearStarted,
   settingsOpened,
@@ -65,8 +67,17 @@ export function App() {
   // serializable, nothing renders from it, and every reader is inside a callback.
   const fileRef = useRef<H5JFile | null>(null)
 
-  const { launch, source, controls, dataset, ingest, storage, ui, camera } =
-    state
+  const {
+    launch,
+    source,
+    controls,
+    dataset,
+    ingest,
+    storage,
+    ui,
+    camera,
+    view,
+  } = state
   // The dataset the viewer currently has mounted, in a ref so the ingest callback sees
   // the live value rather than the one from the render that created it.
   const mountedIdRef = useRef<string | null>(null)
@@ -372,6 +383,9 @@ export function App() {
     }
   }, [dispatch, refreshStorage])
 
+  // Until the viewer reports, it is in the layout it was built with.
+  const singlePanel = (view.layout ?? DEFAULT_LAYOUT) === DEFAULT_LAYOUT
+
   // What is actually enforced: the user's cap, or less when the quota is tight.
   const limit = storageLimit(storage.quota, storage.limitGb)
 
@@ -395,6 +409,20 @@ export function App() {
         sliceZ={camera.position ? camera.position[2] : null}
         sliceDepth={dataset.dims?.size.z ?? null}
         onScrub={(z) => dispatch(sliceScrubbed(z))}
+        singlePanel={singlePanel}
+        toolsOpen={view.toolsOpen}
+        viewerReady={dataset.viewerState !== null}
+        onToggleLayout={() =>
+          dispatch(
+            viewRequested({
+              kind: "layout",
+              layout: singlePanel ? FOUR_PANEL_LAYOUT : DEFAULT_LAYOUT,
+            })
+          )
+        }
+        onToggleTools={() =>
+          dispatch(viewRequested({ kind: "tools", open: !view.toolsOpen }))
+        }
         usage={storage.usage}
         quota={storage.quota}
         projected={projectedBytes(state)}

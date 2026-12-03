@@ -58,6 +58,22 @@ export function buildShader(maxValue: number): string {
 }
 
 /**
+ * The layout the viewer opens in: one XY slice filling the whole viewer, the closest
+ * match to a review in Fiji. The bar toggles between this and FOUR_PANEL_LAYOUT.
+ */
+export const DEFAULT_LAYOUT = "xy"
+export const FOUR_PANEL_LAYOUT = "4panel"
+
+/** The name of the tool palette the bar shows and hides. */
+export const ALL_CONTROLS_PALETTE = "All controls"
+
+/**
+ * That palette's settings when it is first created: its own row on the right, and the
+ * "+" query, which matches every tool so each layer's controls are listed.
+ */
+export const ALL_CONTROLS_DEFAULTS = { row: 1, query: "+" } as const
+
+/**
  * The coordinate space and where the camera sits in it -- the fields that Neuroglancer
  * loses when a layer is replaced.
  */
@@ -284,16 +300,14 @@ export function buildViewerState(opts: {
     layers: dataset.channelNames.map((_, channel) =>
       buildLayer(controls, dataset, channel)
     ),
-    layout: "4panel",
+    layout: DEFAULT_LAYOUT,
     crossSectionScale,
     projectionScale,
-    // Open Neuroglancer's tool palette showing every control (the "+" query matches all
-    // tools), so the per-layer controls are on screen without hunting through menus.
+    // Defined but hidden, so the slice gets the whole width; the bar's button shows it.
+    // Hiding rather than omitting it means the toggle only ever flips `visible`, and a
+    // user who rearranges the palette keeps that arrangement across toggles.
     toolPalettes: {
-      "All controls": {
-        row: 1,
-        query: "+",
-      },
+      [ALL_CONTROLS_PALETTE]: { ...ALL_CONTROLS_DEFAULTS, visible: false },
     },
   }
 }
