@@ -49,23 +49,20 @@ async function handleRequest(request, url) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: commonHeaders() })
     }
-    const path = url.pathname.slice(1) // strip leading "/"; this IS the OPFS path
+    // Strip leading "/"; this IS the OPFS path.
+    const path = url.pathname.slice(1)
+    // Find the bytes in OPFS: a metadata file, or a chunk's slice of chunks.bin.
     const resolved = await resolvePath(path)
     if (!resolved) return notFound()
-    return await respondWithBytes(
-      request,
-      resolved.getBytes,
-      resolved.totalLength,
-      resolved.contentType
-    )
+    // Answer like a file server: 200 for all the bytes, 206 for a Range request.
+    const { getBytes, totalLength, contentType } = resolved
+    return await respondWithBytes(request, getBytes, totalLength, contentType)
   } catch (err) {
     // Never let a rejection escape the fetch handler: Neuroglancer probes for
     // metadata files that legitimately don't exist, and an unhandled rejection here
     // stalls the whole load instead of just failing one speculative request.
-    return new Response(String((err && err.message) || err), {
-      status: 500,
-      headers: commonHeaders(),
-    })
+    const message = String((err && err.message) || err)
+    return new Response(message, { status: 500, headers: commonHeaders() })
   }
 }
 

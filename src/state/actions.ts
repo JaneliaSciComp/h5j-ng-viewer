@@ -69,9 +69,17 @@ export type Action =
   | { type: typeof C.SLICE_SCRUBBED; z: number }
   | { type: typeof C.CAMERA_APPLIED }
   | { type: typeof C.VIEW_FITTED; zoom: number }
+  | { type: typeof C.VIEW_REPORTED; layout: string | null; toolsOpen: boolean }
+  | { type: typeof C.VIEW_REQUESTED; request: ViewRequest }
+  | { type: typeof C.VIEW_APPLIED }
   | { type: typeof C.SETTINGS_OPENED; open: boolean }
   | { type: typeof C.STORAGE_LIMIT_CHANGED; limitGb: number }
   | { type: typeof C.KEEP_WHEN_DISK_LOW_CHANGED; keep: boolean }
+
+/** A change to Neuroglancer's chrome the bar asks for. */
+export type ViewRequest =
+  | { kind: "layout"; layout: string }
+  | { kind: "tools"; open: boolean }
 
 /**
  * How the ingest pipeline talks to the store. Deliberately not `React.Dispatch`:
@@ -243,6 +251,21 @@ export const viewFitted = (zoom: number): Action => ({
   type: C.VIEW_FITTED,
   zoom,
 })
+
+/** What the viewer reports about its layout and the "All controls" palette. */
+export const viewReported = (
+  layout: string | null,
+  toolsOpen: boolean
+): Action => ({ type: C.VIEW_REPORTED, layout, toolsOpen })
+
+/** A layout or palette change from the bar, for the viewer wire to apply. */
+export const viewRequested = (request: ViewRequest): Action => ({
+  type: C.VIEW_REQUESTED,
+  request,
+})
+
+/** The requested change has been handed to the live viewer; clear it. */
+export const viewApplied = (): Action => ({ type: C.VIEW_APPLIED })
 
 export const settingsOpened = (open: boolean): Action => ({
   type: C.SETTINGS_OPENED,

@@ -324,8 +324,16 @@ describe("buildViewerState", () => {
     expect(dims.x[1]).toBe("m")
   })
 
-  it("uses layout 4panel", () => {
-    expect(state().layout).toBe("4panel")
+  it("opens on a single XY panel", () => {
+    expect(state().layout).toBe("xy")
+  })
+
+  it("defines the All controls palette but keeps it hidden", () => {
+    // Hidden so the slice gets the whole width; defined so the bar's toggle only has to
+    // flip `visible`, which keeps any rearrangement the user made in Neuroglancer.
+    expect(state().toolPalettes).toEqual({
+      "All controls": { row: 1, query: "+", visible: false },
+    })
   })
 
   it("positions the camera at the volume center", () => {

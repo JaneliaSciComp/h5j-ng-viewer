@@ -629,12 +629,17 @@ legend {
 }
 
 /* The Z-slice slider, where the 3D projection controls used to sit. Does not shrink -- it
- * is both a control and a readout of the current slice, and a squashed range is neither. */
+ * is both a control and a readout of the current slice, and a squashed range is neither.
+ * Boxed like a channel's controls, so the number beside the slider reads as its value. */
 .slice-slider {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--bg-raised);
+  border-radius: 4px;
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -777,4 +782,21 @@ legend {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* The layout and "All controls" buttons: a tight pair, since they act on the same thing. */
+.view-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The "all controls" button while the palette is showing: lit, like a toggle that is on.
+ * Scoped here because the channel eye buttons also carry aria-pressed, and their open and
+ * closed eyes already show their state. */
+.view-controls .icon-button[aria-pressed="true"] {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--accent);
 }

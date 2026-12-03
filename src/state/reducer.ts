@@ -12,7 +12,7 @@
 //      and typed plain objects mean the compiler checks every field access.
 
 import C from "@/state/constants"
-import type { Action, Phase } from "@/state/actions"
+import type { Action, Phase, ViewRequest } from "@/state/actions"
 import type { ChannelStats } from "@/lib/stats"
 import type { ChannelControls, H5JInfo, ResolvedDims } from "@/types"
 import { NO_PARAMS, visibilityFor } from "@/lib/url"
@@ -129,6 +129,23 @@ export interface AppState {
     defaultZoom: number | null
   }
 
+  /**
+   * Neuroglancer's chrome as the bar needs it, mirrored from the viewer so the bar's
+   * buttons show the truth even when the user changes things in Neuroglancer's own UI.
+   */
+  view: {
+    /** The current layout, e.g. "xy" or "4panel"; null before the viewer reports. */
+    layout: string | null
+    /** Whether the "All controls" palette is showing. */
+    toolsOpen: boolean
+    /**
+     * A change the bar asked for, waiting for the viewer wire to apply it. Set only by
+     * VIEW_REQUESTED and cleared by VIEW_APPLIED, never by a report from the viewer, so
+     * the read and write paths cannot feed each other.
+     */
+    request: ViewRequest | null
+  }
+
   ui: {
     /** Whether the settings dialog is showing. */
     settingsOpen: boolean
@@ -183,6 +200,7 @@ export const initialState: AppState = {
     pendingPosition: null,
     defaultZoom: null,
   },
+  view: { layout: null, toolsOpen: false, request: null },
   ui: { settingsOpen: false, pickedChannel: null },
 }
 
@@ -509,6 +527,30 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         camera: { ...state.camera, pendingPosition: null },
       }
+
+    case C.VIEW_REPORTED:
+      // Reported on every snapshot, i.e. every mouse move. Returning the same state when
+      // nothing changed is what keeps that from re-rendering the bar each time.
+      if (
+        action.layout === state.view.layout &&
+        action.toolsOpen === state.view.toolsOpen
+      ) {
+        return state
+      }
+      return {
+        ...state,
+        view: {
+          ...state.view,
+          layout: action.layout,
+          toolsOpen: action.toolsOpen,
+        },
+      }
+
+    case C.VIEW_REQUESTED:
+      return { ...state, view: { ...state.view, request: action.request } }
+
+    case C.VIEW_APPLIED:
+      return { ...state, view: { ...state.view, request: null } }
 
     case C.VIEW_FITTED:
       // Records the fitted scale and adopts it as the current zoom in the same step, so
