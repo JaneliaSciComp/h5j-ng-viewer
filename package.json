@@ -1,6 +1,6 @@
 {
   "name": "h5j-ng-viewer",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Browser-only H5J to OME-Zarr to Neuroglancer viewer",
   "type": "module",
@@ -21,6 +21,7 @@
     "@ffmpeg/ffmpeg": "^0.10.1",
     "@janelia/react-neuroglancer": "^0.0.1",
     "@janelia/web-h5j-loader": "^1.0.1",
+    "mediabunny": "1.66.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

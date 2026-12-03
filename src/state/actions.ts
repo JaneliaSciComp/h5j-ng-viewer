@@ -9,6 +9,7 @@ import C from "@/state/constants"
 import type { ChannelStats } from "@/lib/stats"
 import type { H5JInfo, IngestPhase, ResolvedDims } from "@/types"
 import type { LaunchParams } from "@/lib/url"
+import type { VideoSettings } from "@/lib/zsweep"
 
 /**
  * Phases the UI shows. `fetching` and `decoding` are ours rather than the ingest
@@ -72,6 +73,15 @@ export type Action =
   | { type: typeof C.VIEW_REPORTED; layout: string | null; toolsOpen: boolean }
   | { type: typeof C.VIEW_REQUESTED; request: ViewRequest }
   | { type: typeof C.VIEW_APPLIED }
+  | {
+      type: typeof C.RECORDING_SETTINGS_CHANGED
+      settings: Partial<VideoSettings>
+    }
+  | { type: typeof C.RECORDING_REQUESTED; target: FileSystemFileHandle | null }
+  | { type: typeof C.RECORDING_STARTED }
+  | { type: typeof C.RECORDING_PROGRESS; fraction: number }
+  | { type: typeof C.RECORDING_CANCEL_REQUESTED }
+  | { type: typeof C.RECORDING_FINISHED; message: string | null }
   | { type: typeof C.SETTINGS_OPENED; open: boolean }
   | { type: typeof C.STORAGE_LIMIT_CHANGED; limitGb: number }
   | { type: typeof C.KEEP_WHEN_DISK_LOW_CHANGED; keep: boolean }
@@ -266,6 +276,37 @@ export const viewRequested = (request: ViewRequest): Action => ({
 
 /** The requested change has been handed to the live viewer; clear it. */
 export const viewApplied = (): Action => ({ type: C.VIEW_APPLIED })
+
+/** Change any of the video's settings; the rest are left as they are. */
+export const recordingSettingsChanged = (
+  settings: Partial<VideoSettings>
+): Action => ({ type: C.RECORDING_SETTINGS_CHANGED, settings })
+
+/**
+ * The bar asks for a video; the viewer wire starts it. `target` is the file the save
+ * dialog chose, or null to download the video instead.
+ */
+export const recordingRequested = (
+  target: FileSystemFileHandle | null
+): Action => ({ type: C.RECORDING_REQUESTED, target })
+
+export const recordingStarted = (): Action => ({ type: C.RECORDING_STARTED })
+
+export const recordingProgress = (fraction: number): Action => ({
+  type: C.RECORDING_PROGRESS,
+  fraction,
+})
+
+/** Stop at the next frame. The recorder checks before each one. */
+export const recordingCancelRequested = (): Action => ({
+  type: C.RECORDING_CANCEL_REQUESTED,
+})
+
+/** Done, cancelled or failed. `message` says what to tell the user, if anything. */
+export const recordingFinished = (message: string | null): Action => ({
+  type: C.RECORDING_FINISHED,
+  message,
+})
 
 export const settingsOpened = (open: boolean): Action => ({
   type: C.SETTINGS_OPENED,

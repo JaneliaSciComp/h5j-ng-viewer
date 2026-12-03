@@ -11,6 +11,8 @@ import {
 import { formatBytes } from "@/lib/bytes"
 import { holdDataset } from "@/lib/locks"
 import { DEFAULT_LAYOUT, FOUR_PANEL_LAYOUT } from "@/lib/ngstate"
+import { pickVideoFile } from "@/lib/recorder"
+import { nativeFrame, videoFileName } from "@/lib/zsweep"
 import {
   EXPIRY_MS,
   saveKeepWhenDiskLow,
@@ -38,6 +40,9 @@ import {
   opacityChanged,
   sliceScrubbed,
   viewRequested,
+  recordingCancelRequested,
+  recordingRequested,
+  recordingSettingsChanged,
   launchParsed,
   clearStarted,
   settingsOpened,
@@ -77,6 +82,7 @@ export function App() {
     ui,
     camera,
     view,
+    recording,
   } = state
   // The dataset the viewer currently has mounted, in a ref so the ingest callback sees
   // the live value rather than the one from the render that created it.
@@ -423,6 +429,35 @@ export function App() {
         onToggleTools={() =>
           dispatch(viewRequested({ kind: "tools", open: !view.toolsOpen }))
         }
+        video={{
+          // Only once conversion has finished: a channel still converting is hidden in
+          // the viewer, and would be missing from part of the video.
+          enabled: dataset.viewerState !== null && !busy,
+          settings: {
+            resolution: recording.resolution,
+            seconds: recording.seconds,
+            ease: recording.ease,
+            scaleBar: recording.scaleBar,
+            zLabel: recording.zLabel,
+          },
+          nativeSize: dataset.dims ? nativeFrame(dataset.dims.size) : null,
+          status: recording.status,
+          progress: recording.progress,
+          message: recording.message,
+        }}
+        onVideoSettingsChange={(settings) =>
+          dispatch(recordingSettingsChanged(settings))
+        }
+        onRecordVideo={() => {
+          // The save dialog opens here, in the click itself: the browser refuses it
+          // outside a user gesture, and the recording ends long after the click.
+          void pickVideoFile(videoFileName(launch.title ?? source.name)).then(
+            (target) => {
+              if (target !== "cancelled") dispatch(recordingRequested(target))
+            }
+          )
+        }}
+        onCancelVideo={() => dispatch(recordingCancelRequested())}
         usage={storage.usage}
         quota={storage.quota}
         projected={projectedBytes(state)}

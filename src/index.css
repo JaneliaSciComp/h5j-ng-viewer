@@ -251,7 +251,8 @@ body {
  * backgrounds and text color and came out unreadable. `:where()` scopes the match without
  * adding specificity, so these behave exactly as the bare selectors did for our own
  * elements while never touching the viewer's DOM. */
-:where(.topbar, .dialog, .channel-popover) :is(a, button, input, select, textarea) {
+:where(.topbar, .dialog, .channel-popover, .video-popover)
+  :is(a, button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
@@ -261,7 +262,7 @@ body {
   outline-offset: 2px;
 }
 
-:where(.topbar, .dialog, .channel-popover) button {
+:where(.topbar, .dialog, .channel-popover, .video-popover) button {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -269,11 +270,13 @@ body {
   cursor: pointer;
 }
 
-:where(.topbar, .dialog, .channel-popover) button:hover:not(:disabled) {
+:where(.topbar, .dialog, .channel-popover, .video-popover)
+  button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-:where(.topbar, .dialog, .channel-popover) button:disabled {
+:where(.topbar, .dialog, .channel-popover, .video-popover)
+  button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -440,7 +443,8 @@ legend {
  * browser supports it; the fallback pins it under the right-hand end of the bar. Only one
  * auto popover is open at a time, so the fallback's fixed spot is unambiguous.
  */
-.channel-popover {
+.channel-popover,
+.video-popover {
   position: fixed;
   top: 38px;
   right: 12px;
@@ -455,7 +459,8 @@ legend {
 }
 
 @supports (anchor-name: --swatch) {
-  .channel-popover {
+  .channel-popover,
+  .video-popover {
     top: anchor(bottom);
     right: anchor(right);
     margin-top: 6px;
@@ -799,4 +804,114 @@ legend {
   background: var(--bg-raised);
   border-color: var(--border);
   color: var(--accent);
+}
+
+/* The video recorder: its bar button, and the panel it opens. */
+.video-record {
+  anchor-name: --video-record;
+}
+
+.video-record[data-recording="true"] {
+  width: auto;
+  padding: 0 4px;
+  color: var(--error);
+}
+
+.video-record-progress {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-popover {
+  width: 340px;
+}
+
+.video-note {
+  margin: 0 0 10px;
+  color: var(--text-dim);
+}
+
+.video-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.video-label {
+  flex: 0 0 5.5em;
+  color: var(--text-dim);
+}
+
+.video-choices,
+.video-length {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.video-choices button,
+.video-length button {
+  padding: 3px 8px;
+}
+
+/* The chosen resolution, lit like a toggle that is on. */
+.video-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.video-step {
+  min-width: 26px;
+}
+
+.video-seconds {
+  width: 4em;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+
+.video-actions {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+
+.video-progress {
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-message {
+  margin: 10px 0 0;
+  color: var(--warn);
+}
+
+/* While a video records, mouse input would move the view under it. Set on the body by the
+ * recorder for the duration. */
+.recording-video .viewer-area {
+  pointer-events: none;
+}
+
+/* The record panel's on/off options, one per line. */
+.video-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
+.video-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.video-option input {
+  margin: 0;
 }

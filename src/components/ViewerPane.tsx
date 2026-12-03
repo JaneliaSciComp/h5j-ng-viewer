@@ -6,6 +6,14 @@ import {
 } from "@janelia/react-neuroglancer"
 import type { NeuroglancerViewerInstance } from "@janelia/react-neuroglancer"
 import { parseHex, rgbToHex } from "@/lib/color"
+import { fitToPane } from "@/lib/fit"
+import {
+  discardVideoFile,
+  recordZSweep,
+  RecordingCancelled,
+  writeVideo,
+} from "@/lib/recorder"
+import { videoFileName } from "@/lib/zsweep"
 import {
   ALL_CONTROLS_DEFAULTS,
   ALL_CONTROLS_PALETTE,
@@ -18,6 +26,9 @@ import {
   cameraMoved,
   colorChanged,
   opacityChanged,
+  recordingFinished,
+  recordingProgress,
+  recordingStarted,
   viewApplied,
   viewFitted,
   viewReported,
@@ -203,6 +214,8 @@ function ViewerSync(props: {
     layerTarget,
     raw: snapshot.raw,
     camera: state.camera,
+    recording: state.recording,
+    name: state.launch.title ?? state.source.name,
   }
   const latest = useRef(now)
   useEffect(() => {
@@ -371,6 +384,51 @@ function ViewerSync(props: {
     requestAnimationFrame(refit)
   }, [request, dataset.dims, props.viewer, dispatch])
 
+  // A Z-sweep video, asked for by the bar. Started here because only this component holds
+  // the viewer. Run outside the effect's lifetime: RECORDING_STARTED changes the status this
+  // effect watches, and a cleanup tied to it would cut the recording short.
+  const { status: recordingStatus } = state.recording
+  useEffect(() => {
+    if (recordingStatus !== "requested") return
+    const size = dataset.dims?.size
+    if (!size) {
+      dispatch(recordingFinished("There is no volume to record yet."))
+      return
+    }
+    dispatch(recordingStarted())
+    const { recording, name } = latest.current
+    void (async () => {
+      let message: string | null = null
+      try {
+        const result = await recordZSweep(props.viewer, {
+          resolution: recording.resolution,
+          seconds: recording.seconds,
+          ease: recording.ease,
+          scaleBar: recording.scaleBar,
+          zLabel: recording.zLabel,
+          size,
+          onProgress: (fraction) => dispatch(recordingProgress(fraction)),
+          isCancelled: () => latest.current.recording.cancelRequested,
+        })
+        await writeVideo(result.blob, recording.target, videoFileName(name))
+        const stalled = result.stalledFrames
+        if (stalled > 0) {
+          const frames = stalled === 1 ? "1 frame was" : `${stalled} frames were`
+          message = `${frames} saved before all their data had loaded.`
+        }
+      } catch (err) {
+        // Nothing worth keeping was written; don't leave an empty file behind.
+        await discardVideoFile(recording.target)
+        if (!(err instanceof RecordingCancelled)) {
+          const reason = err instanceof Error ? err.message : String(err)
+          message = `Recording failed: ${reason}`
+        }
+      } finally {
+        dispatch(recordingFinished(message))
+      }
+    })()
+  }, [recordingStatus, dataset.dims, props.viewer, dispatch])
+
   // On load, open the XY cross-section fitted to its pane rather than at a fixed guess, so
   // the slice fills the panel devoted to it. Done here, not in `buildViewerState`, because
   // only the mounted DOM knows the pane's pixel size; through the same partial restore as
@@ -410,8 +468,6 @@ function ViewerSync(props: {
  * An estimate from the viewer's area, for the fit on load, when Neuroglancer may not have
  * drawn its panels yet. Later refits measure the drawn panel instead (`renderedPanelSize`).
  */
-const PANE_FIT_MARGIN = 0.96
-
 /** How many frames a refit waits for Neuroglancer to lay its panels out again. */
 const REFIT_MAX_FRAMES = 30
 
@@ -436,19 +492,6 @@ function fitCrossSectionScale(
   const areaHeight = rect && rect.height > 0 ? rect.height : window.innerHeight
   const [widthShare, heightShare] = XY_PANE_SHARE[layout] ?? [1, 1]
   return fitToPane(size, areaWidth * widthShare, areaHeight * heightShare)
-}
-
-/** The scale at which the XY slice fits a pane of this many CSS pixels. */
-function fitToPane(
-  size: { x: number; y: number },
-  width: number,
-  height: number
-): number | null {
-  const paneWidth = width * PANE_FIT_MARGIN
-  const paneHeight = height * PANE_FIT_MARGIN
-  if (paneWidth <= 0 || paneHeight <= 0) return null
-  const scale = Math.max(size.x / paneWidth, size.y / paneHeight)
-  return Number.isFinite(scale) && scale > 0 ? scale : null
 }
 
 /**
