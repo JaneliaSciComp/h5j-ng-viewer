@@ -3,18 +3,12 @@ import {
   buildLayer,
   buildShader,
   buildViewerState,
-  cameraFields,
   appliesToLiveLayer,
   findByName,
   layerNames,
-  lostCoordinateSpace,
   zarrSourceUrl,
 } from "@/lib/ngstate"
 import type { LayerDataset } from "@/lib/ngstate"
-import {
-  PROJECTION_SAMPLE_LIMITS,
-  PROJECTION_SAMPLE_STEPS,
-} from "@/lib/projection"
 import type { ChannelControls } from "@/types"
 
 /** Controls for `n` channels: all visible, fully opaque, nothing measured yet. */
@@ -28,8 +22,6 @@ function controlsFor(
     colors: Array.from({ length: n }, (_, i) => palette[i % palette.length]),
     opacity: Array.from({ length: n }, () => 1),
     contrast: Array.from({ length: n }, () => undefined),
-    volumeRendering: false,
-    projectionSamples: 512,
     ...overrides,
   }
 }
@@ -197,108 +189,31 @@ describe("buildLayer is the only way a layer is made", () => {
   })
 })
 
-describe("the 3D projection follows the control, and is a maximum-intensity one", () => {
-  // Neuroglancer's single-panel "3d" layout registers no slice views and hard-codes
-  // showSliceViews to false, so an image layer that renders nothing of its own leaves
-  // that panel blank. Volume rendering is what fills it, and MIP is the modality a
-  // fluorescence stack calls for.
-  const layerWith = (volumeRendering: boolean) =>
-    buildLayer(controlsFor(1, { volumeRendering }), datasetFor(1), 0)
-
-  it("asks for max, not plain emission/absorption", () => {
-    // "on" raycasts using the alpha the shader emits. This shader emits 1, which would
-    // make the first sample along every ray opaque and render the volume as a box.
-    expect(layerWith(true).volumeRendering).toBe("max")
-  })
-
-  it("says off explicitly rather than leaving the key out", () => {
-    // The two states have to differ by a value: the live-apply path compares this field
-    // between the layer Neuroglancer has and the one just built, and a missing key on
-    // one side would make the toggle depend on which way it was flipped.
-    expect(layerWith(false).volumeRendering).toBe("off")
-  })
-
-  it("is off unless the control says otherwise", () => {
-    const state = buildViewerState({
-      controls: controlsFor(3),
-      dataset: datasetFor(3),
-      size: SIZE,
-    })
-    for (const channel of [0, 1, 2]) {
-      expect(layerOf(state, channel).volumeRendering).toBe("off")
-    }
-  })
-
-  it("turns on for every channel at once, since it is one view-wide choice", () => {
-    const state = buildViewerState({
-      controls: controlsFor(3, { volumeRendering: true }),
-      dataset: datasetFor(3),
-      size: SIZE,
-    })
-    for (const channel of [0, 1, 2]) {
-      expect(layerOf(state, channel).volumeRendering).toBe("max")
-    }
-  })
-
-  it("is applicable to a live layer, so the toggle keeps the camera", () => {
-    expect(appliesToLiveLayer(layerWith(false), layerWith(true))).toBe(true)
-  })
+describe("if the 3D projection is turned on in Neuroglancer's rendering tab", () => {
+  // The app no longer offers a 3D control, but Neuroglancer's own panel does, and these
+  // keep what it shows from being blocky or flat.
+  const layer = buildLayer(controlsFor(1), datasetFor(1), 0)
 
   it("asks for far more ray samples than Neuroglancer's default 64", () => {
     // This value doubles as the volume-rendering renderScaleTarget, so it picks the
     // pyramid level the projection reads. At 64 a volume this deep resolves to one of
     // the coarsest levels and the projection comes out in visible blocks.
-    const samples = layerWith(true).volumeRenderingDepthSamples
+    const samples = layer.volumeRenderingDepthSamples
     expect(typeof samples).toBe("number")
     expect(samples as number).toBeGreaterThanOrEqual(256)
-  })
-
-  it("carries the requested detail through to the layer", () => {
-    const layer = buildLayer(
-      controlsFor(1, { volumeRendering: true, projectionSamples: 4096 }),
-      datasetFor(1),
-      0
-    )
-    expect(layer.volumeRenderingDepthSamples).toBe(4096)
-  })
-
-  it("stays inside Neuroglancer's range for every step of the ladder", () => {
-    // Outside it, the trackable's validator throws and restoreState swallows the throw,
-    // reverting to Neuroglancer's default of 64 -- the blockiest setting, reached
-    // silently, which is the worst possible failure for a detail control.
-    for (const samples of PROJECTION_SAMPLE_STEPS) {
-      expect(samples).toBeGreaterThanOrEqual(PROJECTION_SAMPLE_LIMITS.min)
-      expect(samples).toBeLessThanOrEqual(PROJECTION_SAMPLE_LIMITS.max)
-    }
-  })
-
-  it("changing the detail is applicable to a live layer", () => {
-    const coarse = buildLayer(
-      controlsFor(1, { volumeRendering: true, projectionSamples: 512 }),
-      datasetFor(1),
-      0
-    )
-    const fine = buildLayer(
-      controlsFor(1, { volumeRendering: true, projectionSamples: 8192 }),
-      datasetFor(1),
-      0
-    )
-    expect(appliesToLiveLayer(coarse, fine)).toBe(true)
   })
 
   it("keeps the shader's emitted alpha at 1, which MIP relies on", () => {
     // MIP takes the color of the brightest sample; a smaller alpha would dim the whole
     // projection uniformly for no reason the user asked for.
-    expect(layerWith(true).shader).toContain(
-      "emitRGBA(vec4(hue * normalized(), 1))"
-    )
+    expect(layer.shader).toContain("emitRGBA(vec4(hue * normalized(), 1))")
   })
 
   it("calls normalized() in main(), which is what sets the projected intensity", () => {
     // Neuroglancer's generated invlerp assigns to an internal
     // defaultMaxProjectionIntensity, and MIP ranks samples by that when the shader does
     // not call emitIntensity. Compute the value another way and the projection flattens.
-    const shader = layerWith(true).shader as string
+    const shader = layer.shader as string
     expect(shader.slice(shader.indexOf("void main()"))).toContain(
       "normalized()"
     )
@@ -544,54 +459,6 @@ describe("color is a shader control, opacity is the layer's own", () => {
     const b = buildLayer(controlsFor(1, { colors: ["#333333"] }), dataset, 0)
     expect(a.shader).toBe(b.shader)
     expect(appliesToLiveLayer(a, b)).toBe(true)
-  })
-})
-
-describe("repairing the coordinate space after a layer push", () => {
-  // Measured on a real load: replacing a layer made Neuroglancer report a state with no
-  // `dimensions` at all, and both scales came back multiplied by the voxel size in
-  // meters — 2.36328125 became 1.226e-6 against a voxel size of 5.189161e-7 m. The view
-  // collapsed to a speck in the corner with no error anywhere.
-  const healthy = {
-    dimensions: { x: [5.189161e-7, "m"], y: [5.189161e-7, "m"] },
-    position: [605, 283, 87],
-    crossSectionScale: 2.36328125,
-    projectionScale: 1815,
-    layers: [{ name: "keep me" }],
-  }
-
-  it("recognizes a state that kept its coordinate space", () => {
-    expect(lostCoordinateSpace(healthy)).toBe(false)
-  })
-
-  it("recognizes one that lost it", () => {
-    expect(lostCoordinateSpace({ position: [605, 283, 87] })).toBe(true)
-    expect(lostCoordinateSpace({ dimensions: {} })).toBe(true)
-    expect(lostCoordinateSpace({ dimensions: null })).toBe(true)
-  })
-
-  it("carries exactly the fields needed to put the camera back", () => {
-    // Not the layers: those are what the push just changed, and restoring the old ones
-    // would undo it.
-    expect(cameraFields(healthy)).toEqual({
-      dimensions: healthy.dimensions,
-      position: healthy.position,
-      crossSectionScale: healthy.crossSectionScale,
-      projectionScale: healthy.projectionScale,
-    })
-  })
-
-  it("restores over a damaged state without touching its layers", () => {
-    const damaged = {
-      position: [605, 283, 87],
-      crossSectionScale: 1.226344689453125e-6,
-      projectionScale: 0.0009418327214999999,
-      layers: [{ name: "the newly pushed layer" }],
-    }
-    const repaired = { ...damaged, ...cameraFields(healthy) }
-    expect(repaired.dimensions).toEqual(healthy.dimensions)
-    expect(repaired.crossSectionScale).toBe(2.36328125)
-    expect(repaired.layers).toEqual(damaged.layers)
   })
 })
 

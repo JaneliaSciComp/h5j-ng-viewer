@@ -110,42 +110,15 @@ export async function readJson<T>(path: string): Promise<T | null> {
   }
 }
 
-/** True when the path exists as a file. */
-export async function fileExists(path: string): Promise<boolean> {
-  const { dir, name } = splitPath(path)
-  const dirHandle = await resolveDir(dir, false)
-  if (!dirHandle) return false
-  try {
-    await dirHandle.getFileHandle(name)
-    return true
-  } catch (err) {
-    if (isNotFound(err)) return false
-    throw err
-  }
-}
-
 /**
  * Writer for a level's packed chunk file. The service worker recovers each chunk's
- * offset by arithmetic, so this writer must never reorder or pad between chunks.
- *
- * `writeAt` exists because a chunk spans every channel, while ingest decodes one
- * channel at a time: channel `c`'s sub-blocks are scattered through the file at a
- * fixed stride, so its writes are positioned rather than sequential. Gaps left by
- * channels not yet written read back as zeros, which zarr treats as fill_value.
+ * offset by arithmetic, so this writer must never reorder or pad between chunks. Each
+ * channel has its own file, so chunks are simply appended in order.
  */
 export interface PackedWriter {
   /** Append bytes at the current position. */
   write(bytes: ArrayBufferView): void
-  /** Write bytes at an absolute offset, extending the file if needed. */
-  writeAt(bytes: ArrayBufferView, offset: number): void
-  /**
-   * Grow the file to at least `bytes` on close, never shrink it. Needed because the
-   * highest offset written depends on which channel wrote last: with only the first of
-   * several channels ingested, the file stops short of the final chunk's end and the
-   * service worker would 404 that chunk until a later channel extends it.
-   */
-  ensureSize(bytes: number): void
-  /** Highest offset written so far. */
+  /** Bytes written so far. */
   readonly bytesWritten: number
   close(): Promise<void>
 }
@@ -185,7 +158,6 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
         throw opfsFailure(err, "opening", path)
       })
     let bytesWritten = 0
-    let target = 0
 
     // Every call through the handle is annotated, not just the open. Running out of
     // room happens *during* the writes -- that is where the bytes are -- and the raw
@@ -210,14 +182,6 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
         )
         bytesWritten += view.byteLength
       },
-      writeAt(bytes, offset) {
-        const view = asBytes(bytes)
-        guard("writing", () => handle.write(view, { at: offset }))
-        bytesWritten = Math.max(bytesWritten, offset + view.byteLength)
-      },
-      ensureSize(bytes) {
-        target = Math.max(target, bytes)
-      },
       get bytesWritten() {
         return bytesWritten
       },
@@ -225,8 +189,6 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
         // Closed even when flushing fails, or the handle stays locked and every later
         // attempt on this file fails for a different and more confusing reason.
         try {
-          if (target > bytesWritten)
-            guard("resizing", () => handle.truncate(target))
           guard("flushing", () => handle.flush())
         } finally {
           handle.close()
@@ -248,20 +210,11 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
   })
   const queue: Array<{ bytes: Uint8Array<ArrayBuffer>; at: number }> = []
   let bytesWritten = 0
-  let target = 0
   return {
     write(bytes) {
       const view = asBytes(bytes)
       queue.push({ bytes: view.slice(), at: bytesWritten })
       bytesWritten += view.byteLength
-    },
-    writeAt(bytes, offset) {
-      const view = asBytes(bytes)
-      queue.push({ bytes: view.slice(), at: offset })
-      bytesWritten = Math.max(bytesWritten, offset + view.byteLength)
-    },
-    ensureSize(bytes) {
-      target = Math.max(target, bytes)
     },
     get bytesWritten() {
       return bytesWritten
@@ -274,7 +227,6 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
           data: chunk.bytes,
         })
       }
-      if (target > bytesWritten) await writable.truncate(target)
       await writable.close()
     },
   }

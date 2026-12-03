@@ -7,7 +7,6 @@ import {
   noticeCleared,
   noticeShown,
   cameraMoved,
-  channelPicked,
   channelReady,
   recordingCancelRequested,
   recordingFinished,
@@ -30,9 +29,6 @@ import {
   ingestStats,
   ingestWarnings,
   visibilityChanged,
-  volumeRenderingToggled,
-  projectionSamplesChanged,
-  colorChanged,
   sourceFailed,
   sourceOpened,
   sourceOpening,
@@ -40,7 +36,6 @@ import {
 } from "@/state/actions"
 import type { Action } from "@/state/actions"
 import type { ChannelStats } from "@/lib/stats"
-import { PROJECTION_SAMPLE_STEPS } from "@/lib/projection"
 import type { H5JInfo } from "@/types"
 import { NO_PARAMS } from "@/lib/url"
 
@@ -126,40 +121,6 @@ describe("diagnostics do not survive into the next run", () => {
     expect(state.dataset.viewerState).toBeNull()
     // The source and what is shown are untouched: same file, different conversion.
     expect(state.controls.visible).toEqual([true, true])
-  })
-})
-
-describe("which channel the controls act on", () => {
-  it("has no target before anything is ready", () => {
-    const state = run([sourceOpening(), sourceOpened(info, "s.h5j", null)])
-    expect(state.ui.pickedChannel).toBeNull()
-  })
-
-  it("adopts the first channel that becomes readable", () => {
-    // Conversion runs visible-first, so the first ready channel is one worth showing.
-    const state = run([channelReady(1)])
-    expect(state.ui.pickedChannel).toBe(1)
-  })
-
-  it("leaves a later arrival alone", () => {
-    const state = run([channelReady(1), channelReady(0)])
-    expect(state.ui.pickedChannel).toBe(1)
-  })
-
-  it("does not override a pick the user made", () => {
-    const state = run([channelReady(1), channelPicked(0), channelReady(2)])
-    expect(state.ui.pickedChannel).toBe(0)
-  })
-
-  it("forgets the pick when a new conversion starts", () => {
-    // Nothing is readable at that point, so nothing can be edited.
-    const state = run([channelReady(1), channelPicked(1), ingestStarted(2)])
-    expect(state.ui.pickedChannel).toBeNull()
-  })
-
-  it("forgets the pick when a new source is opened", () => {
-    const state = run([channelReady(0), sourceOpening()])
-    expect(state.ui.pickedChannel).toBeNull()
   })
 })
 
@@ -336,83 +297,6 @@ describe("reducer purity", () => {
   it("returns the same object for an unknown action", () => {
     const unknown = { type: "NOT_AN_ACTION" } as unknown as Action
     expect(reducer(initialState, unknown)).toBe(initialState)
-  })
-})
-
-describe("the 3D projection detail", () => {
-  const opened = run([sourceOpened(info, "s.h5j", null)])
-
-  it("starts at the coarsest step, which is the cheapest", () => {
-    expect(opened.controls.projectionSamples).toBe(PROJECTION_SAMPLE_STEPS[0])
-  })
-
-  it("takes any step of the ladder", () => {
-    for (const samples of PROJECTION_SAMPLE_STEPS) {
-      expect(
-        run([projectionSamplesChanged(samples)], opened).controls
-          .projectionSamples
-      ).toBe(samples)
-    }
-  })
-
-  it("snaps a value off the ladder down to a real step", () => {
-    // Never trusted from the caller: Neuroglancer's trackable throws outside its range
-    // and its restoreState swallows the throw, reverting to the blockiest setting. A
-    // value that cannot reach it cannot cause that.
-    expect(
-      run([projectionSamplesChanged(3000)], opened).controls.projectionSamples
-    ).toBe(2048)
-  })
-
-  it("clamps below the ladder and above it rather than storing either", () => {
-    expect(
-      run([projectionSamplesChanged(1)], opened).controls.projectionSamples
-    ).toBe(PROJECTION_SAMPLE_STEPS[0])
-    expect(
-      run([projectionSamplesChanged(1e9)], opened).controls.projectionSamples
-    ).toBe(PROJECTION_SAMPLE_STEPS[PROJECTION_SAMPLE_STEPS.length - 1])
-  })
-
-  it("is independent of the toggle, so detail survives turning 3D off and on", () => {
-    const state = run(
-      [
-        volumeRenderingToggled(true),
-        projectionSamplesChanged(4096),
-        volumeRenderingToggled(false),
-        volumeRenderingToggled(true),
-      ],
-      opened
-    )
-    expect(state.controls.projectionSamples).toBe(4096)
-  })
-})
-
-describe("the 3D projection toggle", () => {
-  const opened = run([sourceOpened(info, "s.h5j", null)])
-
-  it("starts off, because projecting costs GPU time nobody asked for", () => {
-    expect(opened.controls.volumeRendering).toBe(false)
-  })
-
-  it("turns on and off again", () => {
-    const on = run([volumeRenderingToggled(true)], opened)
-    expect(on.controls.volumeRendering).toBe(true)
-    expect(
-      run([volumeRenderingToggled(false)], on).controls.volumeRendering
-    ).toBe(false)
-  })
-
-  it("leaves every per-channel control alone", () => {
-    // One view-wide choice living beside the per-channel arrays: flipping it must not
-    // disturb a color or a visibility the user has set.
-    const edited = run(
-      [visibilityChanged([false, true]), colorChanged(1, "#123456")],
-      opened
-    )
-    const toggled = run([volumeRenderingToggled(true)], edited)
-    expect(toggled.controls.visible).toEqual(edited.controls.visible)
-    expect(toggled.controls.colors).toEqual(edited.controls.colors)
-    expect(toggled.controls.opacity).toEqual(edited.controls.opacity)
   })
 })
 

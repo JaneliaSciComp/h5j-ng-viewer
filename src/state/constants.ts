@@ -19,15 +19,6 @@ const C = {
   COLOR_CHANGED: "COLOR_CHANGED",
   OPACITY_CHANGED: "OPACITY_CHANGED",
 
-  // Whether the 3D panel projects the volume, and how finely. One choice for the whole
-  // view each, not per channel, but rendering properties all the same.
-  VOLUME_RENDERING_TOGGLED: "VOLUME_RENDERING_TOGGLED",
-  PROJECTION_SAMPLES_CHANGED: "PROJECTION_SAMPLES_CHANGED",
-
-  // Which channel the bar's eye and color swatch act on. UI focus, not a rendering
-  // property, so it is deliberately not part of `controls` and not undoable.
-  CHANNEL_PICKED: "CHANNEL_PICKED",
-
   // Conversion, from first decode to the post-ingest probe.
   INGEST_STARTED: "INGEST_STARTED",
   INGEST_CHANNEL: "INGEST_CHANNEL",

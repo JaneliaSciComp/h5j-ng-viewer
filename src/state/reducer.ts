@@ -20,11 +20,6 @@ import type { LaunchParams } from "@/lib/url"
 import { clampVideoSeconds, DEFAULT_VIDEO_SETTINGS } from "@/lib/zsweep"
 import type { VideoSettings } from "@/lib/zsweep"
 import { defaultChannelColors } from "@/lib/h5j"
-import {
-  DEFAULT_PROJECTION_SAMPLES,
-  samplesForStep,
-  stepForSamples,
-} from "@/lib/projection"
 import { applyColorOverrides } from "@/lib/ingest"
 import {
   clampStorageLimitGb,
@@ -174,13 +169,6 @@ export interface AppState {
   ui: {
     /** Whether the settings dialog is showing. */
     settingsOpen: boolean
-    /**
-     * Which channel the bar's eye and color swatch act on, or null when no channel is
-     * ready yet. This is UI focus rather than a rendering property, which is why it
-     * lives here and not in `controls`: undo must not move the user's selection out
-     * from under them, and picking a channel changes nothing about the image.
-     */
-    pickedChannel: number | null
     /** A short message the bar shows for a few seconds, or null. */
     notice: string | null
   }
@@ -194,8 +182,6 @@ export const initialState: AppState = {
     colors: [],
     opacity: [],
     contrast: [],
-    volumeRendering: false,
-    projectionSamples: DEFAULT_PROJECTION_SAMPLES,
   },
   dataset: {
     id: null,
@@ -237,7 +223,7 @@ export const initialState: AppState = {
     message: null,
     target: null,
   },
-  ui: { settingsOpen: false, pickedChannel: null, notice: null },
+  ui: { settingsOpen: false, notice: null },
 }
 
 /**
@@ -250,9 +236,6 @@ const clearedForNewRun = {
   dataset: initialState.dataset,
   ingest: initialState.ingest,
 }
-
-/** Same, for the parts of `ui` that describe the run rather than the chrome. */
-const uiClearedForNewRun = { pickedChannel: null }
 
 /** A copy with one entry replaced, so a reducer case never mutates what it was given. */
 function replaceAt<T>(values: T[], index: number, value: T): T[] {
@@ -278,9 +261,6 @@ export function initialControls(
     colors: applyColorOverrides(defaultChannelColors(count), launch.colors),
     opacity: Array.from({ length: count }, () => 1),
     contrast: Array.from({ length: count }, () => undefined),
-    // Not launch-controlled: it costs GPU time, so it starts off and the user asks.
-    volumeRendering: false,
-    projectionSamples: DEFAULT_PROJECTION_SAMPLES,
   }
 }
 
@@ -295,7 +275,6 @@ export function reducer(state: AppState, action: Action): AppState {
         ...clearedForNewRun,
         source: { ...state.source, info: null },
         controls: initialState.controls,
-        ui: { ...state.ui, ...uiClearedForNewRun },
         // Downloading the container and parsing it can take a while on a large file,
         // and nothing else reports it: the ingest worker does not hear about a channel
         // until it has already been decoded.
@@ -358,35 +337,10 @@ export function reducer(state: AppState, action: Action): AppState {
         },
       }
 
-    case C.VOLUME_RENDERING_TOGGLED:
-      return {
-        ...state,
-        controls: { ...state.controls, volumeRendering: action.on },
-      }
-
-    case C.PROJECTION_SAMPLES_CHANGED:
-      return {
-        ...state,
-        controls: {
-          ...state.controls,
-          // Snapped to the ladder here rather than trusted from the caller, so a value
-          // out of Neuroglancer's range can never reach it -- its own restoreState would
-          // silently fall back to the blockiest setting instead of reporting a problem.
-          projectionSamples: samplesForStep(stepForSamples(action.samples)),
-        },
-      }
-
-    case C.CHANNEL_PICKED:
-      return {
-        ...state,
-        ui: { ...state.ui, pickedChannel: action.channelIndex },
-      }
-
     case C.INGEST_STARTED:
       return {
         ...state,
         ...clearedForNewRun,
-        ui: { ...state.ui, ...uiClearedForNewRun },
       }
 
     case C.INGEST_CHANNEL:
@@ -424,13 +378,6 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         dataset: { ...state.dataset, ready },
-        ui: {
-          ...state.ui,
-          // The first channel to become readable adopts the controls, so the eye and
-          // the swatch always have a target once anything can be shown at all. Later
-          // arrivals leave the user's own pick alone.
-          pickedChannel: state.ui.pickedChannel ?? action.channelIndex,
-        },
       }
     }
 
@@ -530,7 +477,6 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         ...clearedForNewRun,
-        ui: { ...state.ui, ...uiClearedForNewRun },
         storage: {
           ...state.storage,
           clearing: false,

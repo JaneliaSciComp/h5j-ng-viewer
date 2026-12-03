@@ -149,8 +149,6 @@ async function ingest(request: IngestRequest): Promise<void> {
     } finally {
       await writer.close()
     }
-
-    post({ type: "levelReady", level: level.level })
   }
 
   post({ type: "done", levels })

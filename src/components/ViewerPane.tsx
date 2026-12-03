@@ -156,27 +156,6 @@ function ViewerSync(props: {
         if (live) live.value = after.opacity
       }
 
-      if (
-        before.volumeRenderingDepthSamples !== after.volumeRenderingDepthSamples
-      ) {
-        // Its validator throws outside [2, 2**21 - 1] and restoreState swallows that,
-        // falling back to Neuroglancer's own default of 64 -- which is why the store
-        // snaps this to a known ladder before it ever gets here.
-        projectionSamplesOf(props.viewer, name)?.restoreState(
-          after.volumeRenderingDepthSamples
-        )
-      }
-
-      if (before.volumeRendering !== after.volumeRendering) {
-        // Neuroglancer registers and disposes the volume-rendering render layer in
-        // reaction to this trackable, so setting it is the whole toggle -- the layer
-        // itself, its data source and the camera are untouched. restoreState rather than
-        // `.value` because the trackable parses the mode name we already build.
-        volumeRenderingModeOf(props.viewer, name)?.restoreState(
-          after.volumeRendering
-        )
-      }
-
       const live = shaderControlsOf(props.viewer, name)
       if (live) live.restoreState(after.shaderControls)
     }
@@ -575,8 +554,6 @@ interface ManagedLayer {
   layer?: {
     shaderControlState?: unknown
     opacity?: { value?: unknown }
-    volumeRenderingMode?: { restoreState?: unknown }
-    volumeRenderingDepthSamplesTarget?: { restoreState?: unknown }
   } | null
 }
 
@@ -592,29 +569,6 @@ function opacityOf(
   const opacity = managedLayer(viewer, name)?.layer?.opacity
   return typeof opacity?.value === "number"
     ? (opacity as { value: number })
-    : null
-}
-
-/** How finely the live layer's 3D projection samples the volume. */
-function projectionSamplesOf(
-  viewer: NeuroglancerViewerInstance,
-  name: string
-): { restoreState: (json: unknown) => void } | null {
-  const target = managedLayer(viewer, name)?.layer
-    ?.volumeRenderingDepthSamplesTarget
-  return typeof target?.restoreState === "function"
-    ? (target as { restoreState: (json: unknown) => void })
-    : null
-}
-
-/** The live 3D-projection mode of one channel's layer. */
-function volumeRenderingModeOf(
-  viewer: NeuroglancerViewerInstance,
-  name: string
-): { restoreState: (json: unknown) => void } | null {
-  const mode = managedLayer(viewer, name)?.layer?.volumeRenderingMode
-  return typeof mode?.restoreState === "function"
-    ? (mode as { restoreState: (json: unknown) => void })
     : null
 }
 

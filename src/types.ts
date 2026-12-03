@@ -67,8 +67,7 @@ export interface ResolvedDims {
 /**
  * What the user can change about the rendering. Everything here is per channel, indexed
  * by the channel's own position on the `c` axis so hiding or recoloring one never shifts
- * another -- except `volumeRendering`, which is one choice about the whole view and lives
- * here rather than in `ui` because it IS a rendering property.
+ * another.
  *
  * This is the single source of truth the layers are derived from: a late-arriving
  * measurement must be folded into it rather than rebuilt around it, or it would discard
@@ -82,18 +81,6 @@ export interface ChannelControls {
   opacity: number[]
   /** Measured display range per channel; a hole falls back to the dtype range. */
   contrast: Array<[number, number] | undefined>
-  /**
-   * Whether the 3D panel shows a projection of the volume rather than only the
-   * cross-section planes. Off by default: it raycasts, and the cost is worth paying only
-   * when asked for.
-   */
-  volumeRendering: boolean
-  /**
-   * Samples along each ray of that projection, which is also what picks the pyramid
-   * level it reads. Higher is finer and costs proportionally more. See
-   * `lib/projection.ts` for the ladder of allowed values.
-   */
-  projectionSamples: number
 }
 
 /** Geometry of one pyramid level. */
@@ -145,6 +132,5 @@ export type IngestMessage =
     }
   | { type: "phase"; phase: IngestPhase; level: number; levelCount: number }
   | { type: "progress"; fraction: number }
-  | { type: "levelReady"; level: number }
   | { type: "done"; levels: LevelInfo[] }
   | { type: "error"; message: string }

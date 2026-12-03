@@ -6,7 +6,6 @@
 import type { BitDepth, ChannelControls, Vec3 } from "@/types"
 import { maxValue as maxValueForBits } from "@/lib/zarr"
 import { ZARR_URL_PREFIX } from "@/lib/paths"
-import { DEFAULT_PROJECTION_SAMPLES } from "@/lib/projection"
 
 /**
  * Neuroglancer data-source URL for a dataset served by our service worker.
@@ -74,67 +73,20 @@ export const ALL_CONTROLS_PALETTE = "All controls"
 export const ALL_CONTROLS_DEFAULTS = { row: 1, query: "+" } as const
 
 /**
- * The coordinate space and where the camera sits in it -- the fields that Neuroglancer
- * loses when a layer is replaced.
+ * Ray samples for a 3D projection, should the user turn one on in Neuroglancer's own
+ * rendering tab. Fine enough to read a detailed pyramid level, unlike Neuroglancer's 64.
  */
-export interface CameraFields {
-  dimensions?: unknown
-  position?: unknown
-  crossSectionScale?: unknown
-  projectionScale?: unknown
-}
-
-export function cameraFields(state: Record<string, unknown>): CameraFields {
-  return {
-    dimensions: state.dimensions,
-    position: state.position,
-    crossSectionScale: state.crossSectionScale,
-    projectionScale: state.projectionScale,
-  }
-}
-
-/**
- * Whether a viewer state came back without its coordinate space.
- *
- * Replacing a layer makes Neuroglancer rebuild that space, and the state it reports
- * afterwards can have no `dimensions` at all. Everything derived from the space is then
- * wrong in a specific, measurable way: `crossSectionScale` and `projectionScale` are
- * expressed in voxels, so without a voxel size they are reinterpreted as meters and come
- * back multiplied by it. Measured on a real load: 2.36 became 1.23e-6 and 1815 became
- * 9.42e-4, against a voxel size of 5.189161e-7 m. The view collapses to a speck in a
- * corner, with no error anywhere.
- *
- * The caller's remedy is to put the space and the camera back as they were. This returns
- * false when Neuroglancer keeps its dimensions, so the repair disappears by itself if a
- * later version stops losing them.
- */
-export function lostCoordinateSpace(state: Record<string, unknown>): boolean {
-  const dimensions = state.dimensions
-  return (
-    typeof dimensions !== "object" ||
-    dimensions === null ||
-    Object.keys(dimensions).length === 0
-  )
-}
+const VOLUME_RENDERING_DEPTH_SAMPLES = 512
 
 /** The layer fields that can be changed on a live layer, each by its own accessor. */
-const LIVE_FIELDS = [
-  "shaderControls",
-  "visible",
-  "opacity",
-  "volumeRendering",
-  "volumeRenderingDepthSamples",
-] as const
+const LIVE_FIELDS = ["shaderControls", "visible", "opacity"] as const
 
 /**
  * Whether two layers differ only in ways that can be applied to the layer Neuroglancer
- * already has: its shader controls, its visibility, its opacity, and whether and how
- * finely it projects in 3D.
+ * already has: its shader controls, its visibility and its opacity.
  *
  * Each has its own accessor -- `shaderControlState.restoreState`, `setVisible`,
- * `opacity.value`, `volumeRenderingMode.restoreState`,
- * `volumeRenderingDepthSamplesTarget.restoreState` -- and none of them touches the data
- * source or the coordinate space.
+ * `opacity.value` -- and none of them touches the data source or the coordinate space.
  * They are excluded from the comparison rather than compared, so that two of them
  * changing at once is still recognized as applicable; comparing them would report
  * "not applicable" and the change would be dropped. Anything else needs the whole layer
@@ -258,21 +210,12 @@ export function buildLayer(
     // an image layer is 0.5, and under additive blending that halves the channel. A
     // layer left to default therefore renders at half the intensity the user asked for.
     opacity: controls.opacity[channel] ?? 1,
-    // Maximum-intensity projection, which is what a 3D view of a fluorescence stack
-    // means -- the same thing Fiji's 3D projection shows. Without it an image layer
-    // contributes nothing at all to the perspective panel except the cross-section
-    // planes, so Neuroglancer's single-panel "3d" layout comes up empty: it is the one
-    // layout that registers no slice views, and there is no setting that changes that.
-    // "max" rather than "on": emission/absorption raycasting reads the alpha this
-    // shader emits, and that alpha is 1, which would render the volume as a solid box.
-    // Written either way rather than omitted when off, so the two states differ by a
-    // value the live-apply path can compare instead of by a missing key.
-    volumeRendering: controls.volumeRendering ? "max" : "off",
-    // Neuroglancer's own default here is 64, which for a volume this deep selects one of
-    // the coarsest pyramid levels -- this value doubles as the volume-rendering
-    // renderScaleTarget -- and the projection comes out in visible blocks.
-    volumeRenderingDepthSamples:
-      controls.projectionSamples ?? DEFAULT_PROJECTION_SAMPLES,
+    // Only matters if the user turns on 3D projection in Neuroglancer's rendering tab;
+    // the bar no longer offers it. Neuroglancer's own default here is 64, which for a
+    // volume this deep selects one of the coarsest pyramid levels -- this value doubles
+    // as the volume-rendering renderScaleTarget -- and the projection comes out in
+    // visible blocks.
+    volumeRenderingDepthSamples: VOLUME_RENDERING_DEPTH_SAMPLES,
     tab: "rendering",
     shader: buildShader(max),
     shaderControls,

@@ -38,9 +38,11 @@ export function chipTitle(
       return fraction === null
         ? `${name} — converting`
         : `${name} — converting, ${Math.round(fraction * 100)}%`
+    // Not shown by the bar, which titles a loaded channel's controls by what they do;
+    // kept so every state has a sensible description.
     case "hidden":
-      return `${name} — click to show, right-click to edit`
+      return `${name} — hidden`
     case "visible":
-      return `${name} — click to hide, right-click to edit`
+      return `${name} — shown`
   }
 }

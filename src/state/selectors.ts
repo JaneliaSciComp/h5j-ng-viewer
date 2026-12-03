@@ -53,31 +53,6 @@ export function zoomToPersist(
 }
 
 /**
- * The channel the bar's eye and swatch act on, with everything a control needs to
- * render, or null when nothing is ready yet and those controls should be disabled.
- *
- * Guards against a stale pick: a channel index that no longer exists, or one that is not
- * readable, must not be handed to a control as though it were editable.
- */
-export function pickedChannel(state: AppState): {
-  index: number
-  name: string
-  visible: boolean
-  color: string
-} | null {
-  const { pickedChannel: index } = state.ui
-  const channels = state.source.info?.channels
-  if (index === null || !channels || !channels[index]) return null
-  if (state.dataset.ready[index] !== true) return null
-  return {
-    index,
-    name: channels[index].name,
-    visible: state.controls.visible[index] !== false,
-    color: state.controls.colors[index],
-  }
-}
-
-/**
  * Everything `buildLayer` needs about where the data is, or null before there is any.
  * Assembled here so the component that pushes state into Neuroglancer does not have to
  * know which corners of the store the pieces live in.
