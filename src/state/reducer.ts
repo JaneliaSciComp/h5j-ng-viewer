@@ -17,6 +17,8 @@ import type { ChannelStats } from "@/lib/stats"
 import type { ChannelControls, H5JInfo, ResolvedDims } from "@/types"
 import { NO_PARAMS, visibilityFor } from "@/lib/url"
 import type { LaunchParams } from "@/lib/url"
+import { clampVideoSeconds, DEFAULT_VIDEO_SETTINGS } from "@/lib/zsweep"
+import type { VideoSettings } from "@/lib/zsweep"
 import { defaultChannelColors } from "@/lib/h5j"
 import {
   DEFAULT_PROJECTION_SAMPLES,
@@ -146,6 +148,27 @@ export interface AppState {
     request: ViewRequest | null
   }
 
+  /** The Z-sweep video: its settings, and the recording in progress, if any. */
+  recording: VideoSettings & {
+    /**
+     * `requested` is the bar's click, waiting for the viewer wire to start the recorder;
+     * `running` is the recorder at work. Only the wire moves it from one to the other.
+     */
+    status: "idle" | "requested" | "running"
+    /** 0..1 while running; null otherwise. */
+    progress: number | null
+    /** Read by the recorder before each frame; true stops it. */
+    cancelRequested: boolean
+    /** What the last recording left to say: why it failed, or a caveat. */
+    message: string | null
+    /**
+     * Where the save dialog said to write the video, or null to download it. A live
+     * handle rather than plain data, which is unusual for this store; it is only carried
+     * from the click to the recorder and dropped when the recording ends.
+     */
+    target: FileSystemFileHandle | null
+  }
+
   ui: {
     /** Whether the settings dialog is showing. */
     settingsOpen: boolean
@@ -201,6 +224,14 @@ export const initialState: AppState = {
     defaultZoom: null,
   },
   view: { layout: null, toolsOpen: false, request: null },
+  recording: {
+    ...DEFAULT_VIDEO_SETTINGS,
+    status: "idle",
+    progress: null,
+    cancelRequested: false,
+    message: null,
+    target: null,
+  },
   ui: { settingsOpen: false, pickedChannel: null },
 }
 
@@ -551,6 +582,76 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case C.VIEW_APPLIED:
       return { ...state, view: { ...state.view, request: null } }
+
+    case C.RECORDING_SETTINGS_CHANGED:
+      return {
+        ...state,
+        recording: {
+          ...state.recording,
+          ...action.settings,
+          // Clamped here rather than trusted from the input field.
+          seconds:
+            action.settings.seconds === undefined
+              ? state.recording.seconds
+              : clampVideoSeconds(action.settings.seconds),
+        },
+      }
+
+    case C.RECORDING_REQUESTED:
+      // One at a time: a second click while one runs is ignored.
+      if (state.recording.status !== "idle") return state
+      return {
+        ...state,
+        recording: {
+          ...state.recording,
+          status: "requested",
+          message: null,
+          target: action.target,
+        },
+      }
+
+    case C.RECORDING_STARTED:
+      return {
+        ...state,
+        recording: {
+          ...state.recording,
+          status: "running",
+          progress: 0,
+          cancelRequested: false,
+        },
+      }
+
+    case C.RECORDING_PROGRESS:
+      return {
+        ...state,
+        recording: { ...state.recording, progress: action.fraction },
+      }
+
+    case C.RECORDING_CANCEL_REQUESTED:
+      // A request not yet picked up is simply withdrawn.
+      if (state.recording.status === "requested") {
+        return {
+          ...state,
+          recording: { ...state.recording, status: "idle", target: null },
+        }
+      }
+      return {
+        ...state,
+        recording: { ...state.recording, cancelRequested: true },
+      }
+
+    case C.RECORDING_FINISHED:
+      return {
+        ...state,
+        recording: {
+          ...state.recording,
+          status: "idle",
+          progress: null,
+          cancelRequested: false,
+          message: action.message,
+          target: null,
+        },
+      }
 
     case C.VIEW_FITTED:
       // Records the fitted scale and adopts it as the current zoom in the same step, so

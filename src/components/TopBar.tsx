@@ -2,10 +2,12 @@ import type { ReactElement } from "react"
 import { ChannelStrip } from "@/components/ChannelStrip"
 import { SliceSlider } from "@/components/SliceSlider"
 import { ViewControls } from "@/components/ViewControls"
+import { VideoControls } from "@/components/VideoControls"
 import { ProgressText } from "@/components/ProgressText"
 import { MemoryBar } from "@/components/MemoryBar"
 import { SourceName } from "@/components/SourceName"
 import type { StorageLimit } from "@/lib/prefs"
+import type { VideoSettings } from "@/lib/zsweep"
 import type { Phase } from "@/state/actions"
 import type { ChannelInfo } from "@/types"
 
@@ -51,6 +53,18 @@ export function TopBar(props: {
   viewerReady: boolean
   onToggleLayout: () => void
   onToggleTools: () => void
+  /** The Z-sweep video's settings and the recording in progress, if any. */
+  video: {
+    enabled: boolean
+    settings: VideoSettings
+    nativeSize: { width: number; height: number } | null
+    status: "idle" | "requested" | "running"
+    progress: number | null
+    message: string | null
+  }
+  onVideoSettingsChange: (settings: Partial<VideoSettings>) => void
+  onRecordVideo: () => void
+  onCancelVideo: () => void
   usage: number
   quota: number
   /** Projected size of the conversion in flight, or null when nothing is pending. */
@@ -103,6 +117,7 @@ export function TopBar(props: {
           z={props.sliceZ}
           depth={props.sliceDepth}
           onScrub={props.onScrub}
+          locked={props.video.status !== "idle"}
         />
       ) : null}
 
@@ -110,9 +125,18 @@ export function TopBar(props: {
         <ViewControls
           singlePanel={props.singlePanel}
           toolsOpen={props.toolsOpen}
-          enabled={props.viewerReady}
+          enabled={props.viewerReady && props.video.status === "idle"}
           onToggleLayout={props.onToggleLayout}
           onToggleTools={props.onToggleTools}
+        />
+      ) : null}
+
+      {hasData ? (
+        <VideoControls
+          {...props.video}
+          onSettingsChange={props.onVideoSettingsChange}
+          onRecord={props.onRecordVideo}
+          onCancel={props.onCancelVideo}
         />
       ) : null}
 

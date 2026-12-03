@@ -110,6 +110,30 @@ every layer's controls. It starts hidden, so the slice gets the full width. Open
 narrows the slice's panel, so the slice is refitted to the space left, and refitted again
 when the palette closes, unless you've set the zoom yourself.
 
+**Video button**: records a video of the XY view sweeping from the first slice to the last
+and back, easing at each end, as an MP4. Clicking **Record** first opens a save dialog for
+choosing where the video goes; closing the dialog records nothing. Browsers without a save
+dialog (Firefox, Safari) download the video instead. Its panel offers:
+
+- **Resolution**: *On screen* records the XY view as it appears now, at its current zoom.
+  *Native* records the whole slice at the data's own resolution, one voxel per pixel,
+  whatever the window's size; if the browser's encoder can't take a frame that large, the
+  next finer size it can take is used.
+- **Length** in seconds, typed in or stepped with − and +. The video runs at 30 frames per
+  second.
+- **Ease in and out at each end**: slows down at the first and last slices. Off, the sweep
+  moves at a constant speed and turns sharply.
+- **Scale bar**: Neuroglancer's own scale bar, at the bottom left.
+- **Z = N label**: the slice number on each frame, at the bottom right, in the scale bar's
+  style. Slices are numbered from 0, as on the Z slider.
+
+All three options are on by default.
+
+Each frame waits until all its data has loaded and been drawn, so no frame is half-loaded,
+and recording takes longer than the video lasts. While it records, the view switches to
+the XY layout without the crosshair lines and ignores the mouse; everything is put back
+when it finishes or is cancelled. Recording is available once conversion has finished.
+
 **Memory**: how much of the storage limit is in use, with a hatched segment for what the
 conversion in flight still needs. Hover for the figures.
 

@@ -7,6 +7,12 @@ import {
   cameraMoved,
   channelPicked,
   channelReady,
+  recordingCancelRequested,
+  recordingFinished,
+  recordingProgress,
+  recordingRequested,
+  recordingSettingsChanged,
+  recordingStarted,
   sliceScrubbed,
   viewApplied,
   viewFitted,
@@ -456,5 +462,59 @@ describe("the viewer's layout and palette", () => {
       viewReported("xy", false),
     ])
     expect(state.view.request).toEqual({ kind: "layout", layout: "4panel" })
+  })
+})
+
+describe("recording a Z-sweep video", () => {
+  it("clamps the length the input field sends", () => {
+    expect(run([recordingSettingsChanged({ seconds: 0 })]).recording.seconds).toBe(2)
+    expect(run([recordingSettingsChanged({ seconds: 15.4 })]).recording.seconds).toBe(
+      15
+    )
+  })
+
+  it("starts with easing, the scale bar and the Z label all on", () => {
+    const { ease, scaleBar, zLabel } = initialState.recording
+    expect([ease, scaleBar, zLabel]).toEqual([true, true, true])
+  })
+
+  it("turns an option off without touching the others", () => {
+    const state = run([recordingSettingsChanged({ scaleBar: false })])
+    expect(state.recording.scaleBar).toBe(false)
+    expect(state.recording.ease).toBe(true)
+    expect(state.recording.zLabel).toBe(true)
+  })
+
+  it("changes one setting without touching the other", () => {
+    const state = run([
+      recordingSettingsChanged({ seconds: 20 }),
+      recordingSettingsChanged({ resolution: "screen" }),
+    ])
+    expect(state.recording.seconds).toBe(20)
+    expect(state.recording.resolution).toBe("screen")
+  })
+
+  it("runs requested, then running, then idle with any message", () => {
+    const running = run([recordingRequested(null), recordingStarted(), recordingProgress(0.5)])
+    expect(running.recording.status).toBe("running")
+    expect(running.recording.progress).toBe(0.5)
+    const done = reducer(running, recordingFinished("1 frame was saved early."))
+    expect(done.recording.status).toBe("idle")
+    expect(done.recording.progress).toBeNull()
+    expect(done.recording.message).toBe("1 frame was saved early.")
+  })
+
+  it("ignores a second request while one is under way", () => {
+    const running = run([recordingRequested(null), recordingStarted()])
+    expect(reducer(running, recordingRequested(null))).toBe(running)
+  })
+
+  it("flags a running recording to stop, and withdraws one not yet started", () => {
+    const running = run([recordingRequested(null), recordingStarted()])
+    expect(reducer(running, recordingCancelRequested()).recording.cancelRequested).toBe(
+      true
+    )
+    const waiting = run([recordingRequested(null)])
+    expect(reducer(waiting, recordingCancelRequested()).recording.status).toBe("idle")
   })
 })

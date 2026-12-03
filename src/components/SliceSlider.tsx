@@ -17,6 +17,8 @@ export function SliceSlider(props: {
   /** Number of Z slices at full resolution, or null before dims are known. */
   depth: number | null
   onScrub: (z: number) => void
+  /** True while something else, such as a video recording, is moving the slice. */
+  locked?: boolean
 }): ReactElement {
   const ready = props.z !== null && props.depth !== null && props.depth > 0
   const max = ready ? (props.depth as number) - 1 : 0
@@ -34,7 +36,7 @@ export function SliceSlider(props: {
         max={max}
         step={1}
         value={value}
-        disabled={!ready}
+        disabled={!ready || props.locked === true}
         aria-label="Z slice"
         title={
           ready
