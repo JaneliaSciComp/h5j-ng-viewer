@@ -2,16 +2,13 @@ import { describe, expect, it } from "vitest"
 import { initialState, reducer } from "@/state/reducer"
 import type { AppState } from "@/state/reducer"
 import {
-  channelPicked,
   channelReady,
   sourceOpened,
-  visibilityChanged,
 } from "@/state/actions"
 import type { Action } from "@/state/actions"
 import { ingestDims, viewerReady } from "@/state/actions"
 import {
   layerDataset,
-  pickedChannel,
   projectedBytes,
   zoomToPersist,
 } from "@/state/selectors"
@@ -28,50 +25,6 @@ const info: H5JInfo = {
   channelSpec: "rg",
   attrs: {},
 }
-
-describe("pickedChannel", () => {
-  const opened = [sourceOpened(info, "s.h5j", null)]
-
-  it("is null until a channel is both picked and readable", () => {
-    expect(pickedChannel(run(opened))).toBeNull()
-  })
-
-  it("describes everything a control needs to render", () => {
-    const state = run([...opened, channelReady(1)])
-    expect(pickedChannel(state)).toEqual({
-      index: 1,
-      name: "Channel_1",
-      visible: true,
-      // Two-channel stacks default to magenta/green, so channel 1 is green.
-      color: "#00ff00",
-    })
-  })
-
-  it("reflects the picked channel's visibility, not the first channel's", () => {
-    const state = run([
-      ...opened,
-      channelReady(1),
-      visibilityChanged([true, false]),
-    ])
-    expect(pickedChannel(state)?.visible).toBe(false)
-  })
-
-  it("refuses a pick that is not readable yet", () => {
-    // Reachable if a pick outlives the run it was made in; handing it to the eye and
-    // swatch would let the user edit a channel that cannot be shown.
-    const state = run([...opened, channelReady(0), channelPicked(1)])
-    expect(pickedChannel(state)).toBeNull()
-  })
-
-  it("refuses a pick that is out of range for this container", () => {
-    const state = run([...opened, channelReady(0), channelPicked(7)])
-    expect(pickedChannel(state)).toBeNull()
-  })
-
-  it("is null before any container has been opened", () => {
-    expect(pickedChannel(run([channelReady(0)]))).toBeNull()
-  })
-})
 
 describe("projectedBytes", () => {
   const opened = run([sourceOpened(info, "s.h5j", null)])

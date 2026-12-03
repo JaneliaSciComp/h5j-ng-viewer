@@ -41,9 +41,6 @@ export type Action =
   | { type: typeof C.VISIBILITY_CHANGED; visible: boolean[] }
   | { type: typeof C.COLOR_CHANGED; channelIndex: number; color: string }
   | { type: typeof C.OPACITY_CHANGED; channelIndex: number; opacity: number }
-  | { type: typeof C.VOLUME_RENDERING_TOGGLED; on: boolean }
-  | { type: typeof C.PROJECTION_SAMPLES_CHANGED; samples: number }
-  | { type: typeof C.CHANNEL_PICKED; channelIndex: number }
   | { type: typeof C.INGEST_STARTED; channelCount: number }
   | { type: typeof C.INGEST_CHANNEL; channelIndex: number; label: string }
   | { type: typeof C.INGEST_PHASE; phase: Phase; detail?: string }
@@ -137,26 +134,6 @@ export const opacityChanged = (
   channelIndex: number,
   opacity: number
 ): Action => ({ type: C.OPACITY_CHANGED, channelIndex, opacity })
-
-export const volumeRenderingToggled = (on: boolean): Action => ({
-  type: C.VOLUME_RENDERING_TOGGLED,
-  on,
-})
-
-export const projectionSamplesChanged = (samples: number): Action => ({
-  type: C.PROJECTION_SAMPLES_CHANGED,
-  samples,
-})
-
-/**
- * Point the bar's per-channel controls at a channel. Showing it as well is the caller's
- * job, not the reducer's: right-clicking a chip both picks and reveals, but picking the
- * first ready channel automatically must not turn anything on.
- */
-export const channelPicked = (channelIndex: number): Action => ({
-  type: C.CHANNEL_PICKED,
-  channelIndex,
-})
 
 /** One channel's data is now readable through the service worker. */
 export const channelReady = (channelIndex: number): Action => ({

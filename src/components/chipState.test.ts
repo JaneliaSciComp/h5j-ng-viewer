@@ -52,13 +52,9 @@ describe("chipState", () => {
 })
 
 describe("chipTitle", () => {
-  it("names the action the next click performs", () => {
-    expect(chipTitle("Channel_0", "visible", null)).toBe(
-      "Channel_0 — click to hide, right-click to edit"
-    )
-    expect(chipTitle("Channel_0", "hidden", null)).toBe(
-      "Channel_0 — click to show, right-click to edit"
-    )
+  it("says whether a loaded channel is shown", () => {
+    expect(chipTitle("Channel_0", "visible", null)).toBe("Channel_0 — shown")
+    expect(chipTitle("Channel_0", "hidden", null)).toBe("Channel_0 — hidden")
   })
 
   it("reports progress while converting", () => {

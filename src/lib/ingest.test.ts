@@ -189,8 +189,6 @@ describe("ingestH5J", () => {
           colors: [],
           opacity: [],
           contrast: [],
-          volumeRendering: false,
-          projectionSamples: 64,
         },
         origin: "http://localhost",
         sourceUrl: null,
