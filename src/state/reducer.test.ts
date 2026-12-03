@@ -528,3 +528,22 @@ describe("the bar's notice", () => {
     expect(reducer(shown, noticeCleared()).ui.notice).toBeNull()
   })
 })
+
+describe("a dropped file after a link", () => {
+  it("does not inherit the link's channels or colors", () => {
+    // The regression: the dropped file's controls were built from the previous link's
+    // `chs` and `col`, so only the link's channels showed, in the link's colors.
+    const state = run([
+      launchParsed({
+        ...NO_PARAMS,
+        h5jUrl: "https://x/a.h5j",
+        channels: [1],
+        colors: ["#123456"],
+      }),
+      launchParsed(NO_PARAMS),
+      sourceOpened(info, "dropped.h5j", null),
+    ])
+    expect(state.controls.visible).toEqual([true, true])
+    expect(state.controls.colors[0]).not.toBe("#123456")
+  })
+})

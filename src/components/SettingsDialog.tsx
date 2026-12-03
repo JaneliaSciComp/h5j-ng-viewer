@@ -57,8 +57,11 @@ export function SettingsDialog(props: {
   const [confirming, setConfirming] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const remaining = props.quota - props.usage
-  const overQuota = props.projected !== null && props.projected > remaining
+  // The same rule as the Memory bar: past the storage limit, older volumes are discarded
+  // to make room. Measured against the limit, not the browser's whole quota, because the
+  // limit is what eviction acts on.
+  const overLimit =
+    props.projected !== null && props.usage + props.projected > props.limit.bytes
 
   return (
     <Dialog
@@ -132,11 +135,11 @@ export function SettingsDialog(props: {
         </p>
         {props.projected !== null ? (
           <p
-            className={overQuota ? "storage-warning" : undefined}
-            role={overQuota ? "alert" : undefined}
+            className={overLimit ? "storage-warning" : undefined}
+            role={overLimit ? "alert" : undefined}
           >
             This conversion needs about {formatBytes(props.projected)}
-            {overQuota ? " — more than the space left" : ""}
+            {overLimit ? " — older volumes will be discarded to make room" : ""}
           </p>
         ) : null}
         {/* In gigabytes, because that is how anyone thinks about their disk. The browser's

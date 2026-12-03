@@ -362,6 +362,12 @@ export function App() {
         dispatch(noticeShown(refusal))
         return
       }
+      // The address bar's parameters belong to the file it named, not to this one: left
+      // in place, the dropped file would take that link's channels and colors, keep its
+      // zoom (and so skip the fit), and a reload would open the old file again. A dropped
+      // file has no link of its own, so the address bar is cleared rather than rewritten.
+      dispatch(launchParsed(NO_PARAMS))
+      history.replaceState(null, "", location.pathname)
       loadInFlight.current = true
       try {
         await loadSource(file, NO_PARAMS)
