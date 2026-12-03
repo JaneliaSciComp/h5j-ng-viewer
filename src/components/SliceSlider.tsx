@@ -1,4 +1,5 @@
 import type { ReactElement } from "react"
+import { sliceAt, sliceCenter } from "@/lib/slice"
 
 /**
  * A slider for the current Z slice, in the place the 3D projection controls used to sit.
@@ -22,9 +23,8 @@ export function SliceSlider(props: {
 }): ReactElement {
   const ready = props.z !== null && props.depth !== null && props.depth > 0
   const max = ready ? (props.depth as number) - 1 : 0
-  const value = ready
-    ? Math.min(Math.max(Math.round(props.z as number), 0), max)
-    : 0
+  // The slice Neuroglancer actually shows, which is the one the position falls in.
+  const value = ready ? sliceAt(props.z as number, props.depth as number) : 0
 
   return (
     <span className="slice-slider">
@@ -43,7 +43,10 @@ export function SliceSlider(props: {
             ? `Z slice ${value} of ${max}`
             : "Z slice — available once a volume is loaded"
         }
-        onChange={(event) => props.onScrub(Number(event.target.value))}
+        // To the slice's middle, so the slice shown is never in doubt.
+        onChange={(event) =>
+          props.onScrub(sliceCenter(Number(event.target.value)))
+        }
       />
       {/* Fixed width and tabular figures so the controls beside it do not shift as the
           number changes width during a drag. */}

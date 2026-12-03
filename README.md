@@ -63,7 +63,9 @@ to its pane, and an untouched fit is left out of the address bar so a plain relo
 again. A link that carries `zoom` opens at that zoom instead of fitting.
 
 Dragging a local `.h5j` onto the viewer also works, but a dropped file has no URL, so
-that session is not shareable.
+that session is not shareable: the address bar is cleared, and none of the previous
+link's parameters apply to the dropped file. A file dropped while another is still
+loading or converting is refused, with a message in the bar.
 
 ### The bar, left to right
 

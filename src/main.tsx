@@ -73,12 +73,50 @@ async function registerServiceWorker(): Promise<void> {
   await navigator.serviceWorker.register("/sw.js", { scope: "/" })
   await navigator.serviceWorker.ready
   if (!navigator.serviceWorker.controller) {
-      // Registering installs /sw.js, whose activate handler calls `self.clients.claim()`,
-      // but `serviceWorker.ready` may return before that has happened, so
-      // `serviceWorker.controller` may not yet be set. The standard fix is to reload the
-      // page once, which is cheap because nothing has been ingested yet. It also handles
-      // Shift+Reload, which bypasses the service worker on purpose.
+    // Registering installs /sw.js, whose activate handler calls `self.clients.claim()`,
+    // but `serviceWorker.ready` may return before that has happened, so
+    // `serviceWorker.controller` may not yet be set. The standard fix is to reload the
+    // page once, which is cheap because nothing has been ingested yet. It also handles
+    // Shift+Reload, which bypasses the service worker on purpose.
+    //
+    // Once only: if the page is still not controlled after a reload, reloading again would
+    // loop forever with nothing on screen, so say so instead.
+    if (reloadedForServiceWorker()) {
+      throw new Error(
+        "The service worker is installed but is not controlling this page, even after " +
+          "a reload, so Neuroglancer cannot be given any data. Try closing the tab and " +
+          "opening the link again."
+      )
+    }
+    markReloadedForServiceWorker(true)
     location.reload()
+    // Never settles: the page is about to be replaced, and starting the app in the
+    // meantime would begin loading the file and trimming storage for nothing.
+    await new Promise<never>(() => undefined)
+  }
+  // Controlled now, so a later uncontrolled load (a Shift+Reload, say) may reload once too.
+  markReloadedForServiceWorker(false)
+}
+
+// Whether this tab has already reloaded once to come under the service worker. In
+// sessionStorage, so it survives the reload but not the tab. Storage that cannot be used
+// reads as "not yet", which means at most the old behavior of reloading.
+const RELOAD_KEY = "h5j-ng-viewer.reloadedForServiceWorker"
+
+function reloadedForServiceWorker(): boolean {
+  try {
+    return sessionStorage.getItem(RELOAD_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+function markReloadedForServiceWorker(reloaded: boolean): void {
+  try {
+    if (reloaded) sessionStorage.setItem(RELOAD_KEY, "1")
+    else sessionStorage.removeItem(RELOAD_KEY)
+  } catch {
+    // As above.
   }
 }
 
