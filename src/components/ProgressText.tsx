@@ -14,6 +14,7 @@ import type { Phase } from "@/state/actions"
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "",
   evicting: "Reclaiming space",
+  waiting: "Converting in another tab",
   fetching: "Loading file",
   decoding: "Decoding",
   chunking: "Chunking",

@@ -38,6 +38,10 @@ export function SettingsDialog(props: {
   error: string | null
   onClearAll: () => void
   clearing: boolean
+  /** What the last delete did, or null. */
+  clearMessage: string | null
+  /** True while this tab is converting; deleting would pull its files out from under it. */
+  converting: boolean
   /** The user's storage cap, in gigabytes. */
   limitGb: number
   onLimitGbChange: (limitGb: number) => void
@@ -198,8 +202,12 @@ export function SettingsDialog(props: {
               setConfirming(true)
             }
           }}
-          disabled={props.clearing}
-          title="Delete every converted volume from this browser's storage"
+          disabled={props.clearing || props.converting}
+          title={
+            props.converting
+              ? "Available once the current conversion finishes"
+              : "Delete every converted volume, except any open in another tab"
+          }
         >
           {props.clearing
             ? "Deleting…"
@@ -207,6 +215,11 @@ export function SettingsDialog(props: {
               ? "Really delete everything?"
               : "Delete all cached data"}
         </button>
+        {props.clearMessage ? (
+          <p className="settings-note" role="status">
+            {props.clearMessage}
+          </p>
+        ) : null}
       </section>
 
       {props.warnings.length > 0 || props.diagnostics.length > 0 ? (

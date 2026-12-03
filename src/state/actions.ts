@@ -23,6 +23,9 @@ export type Phase =
   // minutes on a large cache -- deleting gigabytes is not instant -- and without one
   // the bar sat on the previous label while the app appeared to have stalled.
   | "evicting"
+  // Another tab is converting this same file. This one waits for it rather than
+  // converting it a second time into the same place, then reuses its result.
+  | "waiting"
   | "idle"
 
 export type Action =
@@ -61,7 +64,7 @@ export type Action =
   | { type: typeof C.STORAGE_UPDATED; usage: number; quota: number }
   | { type: typeof C.PERSIST_RESULT; persisted: boolean }
   | { type: typeof C.CLEAR_STARTED }
-  | { type: typeof C.CLEAR_FINISHED }
+  | { type: typeof C.CLEAR_FINISHED; message: string | null }
   | {
       type: typeof C.CAMERA_MOVED
       position: [number, number, number] | null
@@ -229,7 +232,11 @@ export const persistResult = (persisted: boolean): Action => ({
 
 export const clearStarted = (): Action => ({ type: C.CLEAR_STARTED })
 
-export const clearFinished = (): Action => ({ type: C.CLEAR_FINISHED })
+/** Done deleting; `message` says what was deleted, kept, or could not be deleted. */
+export const clearFinished = (message: string | null = null): Action => ({
+  type: C.CLEAR_FINISHED,
+  message,
+})
 
 /**
  * Where the viewer is looking now. Dispatched from the viewer's own state, never from

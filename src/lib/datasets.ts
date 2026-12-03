@@ -230,3 +230,69 @@ export async function trimDatasets(opts: {
     return { removed: 0, reclaimed: 0 }
   }
 }
+
+/**
+ * Delete every converted volume except those in `keep`, which should be what other tabs
+ * are using: deleting a volume another tab shows turns its view black, and deleting one
+ * another tab is converting breaks that conversion partway.
+ *
+ * One dataset at a time rather than the whole tree in one call, so the kept ones survive
+ * and one that will not delete does not stop the rest. Never throws; failures come back
+ * as messages for the caller to show.
+ */
+export async function clearDatasets(keep: readonly string[]): Promise<{
+  removed: number
+  kept: number
+  failures: string[]
+}> {
+  const kept = new Set(keep)
+  let removed = 0
+  let keptCount = 0
+  const failures: string[] = []
+  let ids: string[] = []
+  try {
+    ids = await listDatasets()
+  } catch (err) {
+    return { removed, kept: 0, failures: [message(err)] }
+  }
+  for (const id of ids) {
+    if (kept.has(id)) {
+      keptCount += 1
+      continue
+    }
+    try {
+      await removeDataset(id)
+      removed += 1
+    } catch (err) {
+      failures.push(message(err))
+    }
+  }
+  return { removed, kept: keptCount, failures }
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+/** What `clearDatasets` did, in a sentence or two for Settings. */
+export function describeClear(result: {
+  removed: number
+  kept: number
+  failures: string[]
+}): string {
+  const { removed, kept, failures } = result
+  const volumes = (n: number) => `${n} volume${n === 1 ? "" : "s"}`
+  if (removed === 0 && kept === 0 && failures.length === 0) {
+    return "There was nothing to delete."
+  }
+  const parts = [`Deleted ${volumes(removed)}.`]
+  if (kept > 0) {
+    parts.push(
+      `Kept ${volumes(kept)} that ${kept === 1 ? "is" : "are"} open in another tab.`
+    )
+  }
+  if (failures.length > 0) {
+    parts.push(`Could not delete ${volumes(failures.length)}: ${failures[0]}`)
+  }
+  return parts.join(" ")
+}

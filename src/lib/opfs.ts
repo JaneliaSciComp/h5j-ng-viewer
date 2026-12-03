@@ -280,16 +280,6 @@ export async function openPackedWriter(path: string): Promise<PackedWriter> {
   }
 }
 
-/** Delete the whole zarr tree. Used by the UI's "clear cached data" button. */
-export async function clearAllDatasets(): Promise<void> {
-  const root = await navigator.storage.getDirectory()
-  try {
-    await root.removeEntry(ZARR_ROOT, { recursive: true })
-  } catch (err) {
-    if (!isNotFound(err)) throw err
-  }
-}
-
 /** Delete one dataset. */
 export async function removeDataset(datasetId: string): Promise<void> {
   const zarrRoot = await resolveDir(ZARR_ROOT, false)

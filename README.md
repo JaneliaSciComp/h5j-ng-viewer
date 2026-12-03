@@ -153,7 +153,11 @@ them within a limit:
   leftovers first, then volumes not opened for 14 days, then the least recently opened
   until within the limit.
 - **Volumes in use are never removed**, including one on screen or converting in another
-  tab of the same site.
+  tab of the same site. That includes Settings' "Delete all cached data", which keeps any
+  volume another tab is using and says how many it kept.
+- **One conversion per file across tabs.** If two tabs open the same new file, the second
+  shows "Converting in another tab", waits, and then reuses the first tab's result instead
+  of converting the file again.
 
 Storage is **not** marked persistent unless you tick "Keep converted volumes even when
 the disk is low" in Settings. Left unpersisted, the browser can clear the app's data
