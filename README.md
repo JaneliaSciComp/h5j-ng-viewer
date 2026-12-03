@@ -261,12 +261,18 @@ voxel size in meters. Measured on a real load, `crossSectionScale` went from 2.3
 - A Chromium-based browser (Chrome/Edge 108+). Firefox 111+ has the required APIs but
   is untested here; note that it disables service workers in Private Browsing. The app
   relies on OPFS (including from a service worker), `SharedArrayBuffer` and WebGL 2.
-- Node 22+ and npm.
+- Node 22+ and pnpm. If `pnpm` isn't found, run `corepack enable` once; Corepack comes
+  with Node and supplies the pnpm version named in `package.json`.
 
 ## Development
 
+Dependencies are installed with **pnpm**, which installs the exact versions recorded in
+`pnpm-lock.yaml`. Don't use `npm install`: npm ignores that lockfile and builds a
+differently laid-out `node_modules`. Running scripts with `npm run` is fine, since it
+only runs what `package.json` defines; `pnpm run` works the same.
+
 ```bash
-npm install
+pnpm install
 npm run dev          # http://localhost:3000
 npm run dev:https    # https://<this-host>:3000, reachable from other machines
 ```
