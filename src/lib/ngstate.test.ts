@@ -5,6 +5,8 @@ import {
   buildViewerState,
   cameraFields,
   appliesToLiveLayer,
+  findByName,
+  layerNames,
   lostCoordinateSpace,
   zarrSourceUrl,
 } from "@/lib/ngstate"
@@ -634,5 +636,47 @@ describe("appliesToLiveLayer", () => {
     const first = buildLayer(controlsFor(2), dataset, 0)
     const second = buildLayer(controlsFor(2), dataset, 1)
     expect(appliesToLiveLayer(first, second)).toBe(false)
+  })
+})
+
+describe("layer names", () => {
+  it("keeps unique channel names unchanged", () => {
+    expect(layerNames(["Channel_0", "Channel_1"])).toEqual(["Channel_0", "Channel_1"])
+  })
+
+  it("makes a repeated name unique", () => {
+    expect(layerNames(["ch", "ch", "ch"])).toEqual(["ch", "ch (2)", "ch (3)"])
+  })
+
+  it("never makes a name that collides with another channel's own", () => {
+    expect(layerNames(["ch", "ch (2)", "ch"])).toEqual(["ch", "ch (2)", "ch (3)"])
+  })
+
+  it("gives each layer its unique name in the viewer state", () => {
+    const dataset = datasetFor(2, { channelNames: ["same", "same"] })
+    const state = buildViewerState({
+      controls: controlsFor(2),
+      dataset,
+      size: SIZE,
+    })
+    expect([layerOf(state, 0).name, layerOf(state, 1).name]).toEqual([
+      "same",
+      "same (2)",
+    ])
+  })
+})
+
+describe("findByName", () => {
+  it("finds a layer however the layers have been reordered", () => {
+    // The regression: changes went to the layer at the channel's position, so after the
+    // user reordered layers in Neuroglancer, channel 0's change hit channel 1's layer.
+    const reordered = [{ name: "ch1", id: 1 }, { name: "ch0", id: 0 }]
+    expect(findByName(reordered, "ch0")?.id).toBe(0)
+    expect(findByName(reordered, "ch1")?.id).toBe(1)
+  })
+
+  it("is null for a missing name or no layers", () => {
+    expect(findByName([{ name: "ch0" }], "ch9")).toBeNull()
+    expect(findByName(undefined, "ch0")).toBeNull()
   })
 })

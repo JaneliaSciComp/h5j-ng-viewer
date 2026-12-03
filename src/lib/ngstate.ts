@@ -152,6 +152,40 @@ export function appliesToLiveLayer(
   return strip(a) === strip(b)
 }
 
+/**
+ * The Neuroglancer layer name for each channel: the channel's own name, made unique where
+ * the file repeats one ("Channel_0", "Channel_0 (2)").
+ *
+ * Layers are found by name after mount -- both to push the bar's changes and to read
+ * Neuroglancer's back -- because the user can reorder layers in Neuroglancer's layer bar,
+ * which makes position meaningless. That only works if names are unique, and a file is
+ * free to repeat a channel name. Neuroglancer would make a duplicate unique itself, but
+ * then the app would not know the name it chose. A file with unique names, which is every
+ * one seen so far, keeps them unchanged.
+ */
+export function layerNames(channelNames: readonly string[]): string[] {
+  const taken = new Set(channelNames)
+  const seen = new Map<string, number>()
+  return channelNames.map((name) => {
+    const count = (seen.get(name) ?? 0) + 1
+    seen.set(name, count)
+    if (count === 1) return name
+    let suffix = count
+    let candidate = `${name} (${suffix})`
+    while (taken.has(candidate)) candidate = `${name} (${++suffix})`
+    taken.add(candidate)
+    return candidate
+  })
+}
+
+/** The item with this name, or null. For finding a layer among Neuroglancer's layers. */
+export function findByName<T extends { name?: unknown }>(
+  items: readonly T[] | undefined,
+  name: string
+): T | null {
+  return items?.find((item) => item?.name === name) ?? null
+}
+
 /** What a layer needs beyond the user's controls: where the data is and how big it is. */
 export interface LayerDataset {
   origin: string
@@ -208,7 +242,7 @@ export function buildLayer(
 
   return {
     type: "image",
-    name: channelNames[channel],
+    name: layerNames(channelNames)[channel],
     source: {
       url: zarrSourceUrl(origin, datasetId, channel),
       transform: {
