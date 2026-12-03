@@ -218,6 +218,10 @@ export function App() {
           dispatch
         )
       } finally {
+        // The open container holds the whole downloaded file in memory, and nothing
+        // reads it once the channels are converted. Released here rather than kept for
+        // the session; a large file would otherwise hold hundreds of megabytes for good.
+        fileRef.current = null
         refreshStorage()
       }
     },
